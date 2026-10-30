@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GlassDesk.Web/GlassDesk.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GlassDesk.Tests/GlassDesk.Tests.csproj" />
+  </Folder>
+</Solution>
