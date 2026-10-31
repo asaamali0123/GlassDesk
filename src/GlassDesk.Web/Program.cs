@@ -6,6 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // 1. Add MVC Controllers and Views
 builder.Services.AddControllersWithViews();
+builder.Services.AddMemoryCache();
 
 // 2. Configure MongoDB Options & Context
 builder.Services.Configure<MongoDbSettings>(
@@ -14,6 +15,8 @@ builder.Services.Configure<MongoDbSettings>(
 builder.Services.AddSingleton<GlassDeskDbContext>();
 builder.Services.AddSingleton<IPasswordService, PasswordService>();
 builder.Services.AddScoped<DatabaseSeeder>();
+builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IComplaintWorkflowService,
+                           GlassDesk.Web.Services.Implementations.ComplaintWorkflowService>();
 
 // 3. Configure Cookie-based Authentication
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

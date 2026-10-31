@@ -46,12 +46,9 @@
                             <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">@Model.Status</span>
                             break;
                     }
-                </div>
-                <div style="font-size: 0.8rem; color: var(--text-muted);">
-                    Assigned: <strong>@(Model.AssignedDepartmentName ?? "Awaiting Verification")</strong>
-                </div>
-            </div>
-        </div>
+                    <div style="font-size: 0.8rem; color: var(--text-muted);">
+                        Assigned: <strong style="color: var(--text-primary);">@(string.IsNullOrEmpty(Model.AssignedDepartmentName) ? "Pending Verification" : Model.AssignedDepartmentName)</strong>
+                    </div>
 
         <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border-subtle);">
             <h4 style="margin-bottom: 0.5rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Description of Issue</h4>

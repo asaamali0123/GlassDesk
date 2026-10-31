@@ -1,0 +1,87 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Glass Desk - Phase 1 Academic Evaluation Report</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #1e293b;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+        h1 { color: #0f172a; border-bottom: 3px solid #3b82f6; padding-bottom: 8px; font-size: 28px; }
+        h2 { color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin-top: 35px; }
+        h3 { color: #1d4ed8; margin-top: 25px; }
+        h4 { color: #334155; margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px; }
+        th, td { border: 1px solid #cbd5e1; padding: 10px 12px; text-align: left; }
+        th { background-color: #f1f5f9; color: #0f172a; font-weight: 600; }
+        tr:nth-child(even) { background-color: #f8fafc; }
+        code { background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: 13px; }
+        pre { background-color: #0f172a; color: #f8fafc; padding: 16px; border-radius: 8px; overflow-x: auto; font-family: Consolas, monospace; font-size: 13px; }
+        blockquote { border-left: 4px solid #3b82f6; margin: 15px 0; padding: 10px 16px; background-color: #f8fafc; color: #334155; font-style: italic; }
+        .meta-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 30px; font-size: 14px; }
+        @media print {
+            body { padding: 0; max-width: 100%; font-size: 12pt; color: #000; }
+            h2 { page-break-before: always; }
+            pre, blockquote, table { page-break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    <h1>GLASS DESK &mdash; PHASE 1 ACADEMIC EVALUATION REPORT</h1>
+    <p><strong>Every Concern. Clear Progress. &bull; Report It. Track It. Resolve It.</strong></p>
+    <div class="meta-box">
+        <strong>Academic Metadata:</strong><br>
+        &bull; <strong>Project:</strong> Glass Desk &mdash; Citizen Complaint Management & Public Accountability Prototype<br>
+        &bull; <strong>Courses:</strong> Software Engineering &bull; Data Structures & Algorithms in C# &bull; Computer Networking<br>
+        &bull; <strong>Milestone:</strong> Phase 1 Certified Baseline (Tag: <code>phase-1-complete</code>)<br>
+        &bull; <strong>Repository:</strong> <a href="https://github.com/asaamali0123/GlassDesk">https://github.com/asaamali0123/GlassDesk</a><br>
+        &bull; <strong>Stack:</strong> C# ASP.NET Core MVC (.NET 10.0) + MongoDB Community Server (<code>glassdeskdb</code>) on Physical LAN
+    </div>
+    <h2>1. Executive Summary</h2>
+    <p>Glass Desk addresses civic governance opacity where municipal complaints (water pipe bursts, road hazards, sanitation) are lost in untracked municipal backlogs. Glass Desk structures the lifecycle into a finite-state machine with collision-safe public tracking IDs, cryptographic audit logs, and server-enforced role isolation.</p>
+    <h2>2. Key Technical Metrics Verified</h2>
+    <table>
+        <thead>
+            <tr><th>Component</th><th>Technology</th><th>Verification Status</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>Runtime</td><td>C# / .NET 10.0 MVC</td><td>Pass (Zero compiler errors/warnings)</td></tr>
+            <tr><td>Database</td><td>MongoDB (<code>glassdeskdb</code>)</td><td>Pass (5 Depts, 14 Categories, 6 Seed Users)</td></tr>
+            <tr><td>Public ID</td><td><code>GD-YYYYMMDD-XXXX</code></td><td>Pass (Entropy verified, retry loop active)</td></tr>
+            <tr><td>Security</td><td>PBKDF2 HMAC-SHA256 (100k iter)</td><td>Pass (Zero plaintext stored)</td></tr>
+            <tr><td>State Machine</td><td>Submitted &rarr; VerifiedAssigned</td><td>Pass (Guarded against illegal transitions)</td></tr>
+            <tr><td>Test Suite</td><td>xUnit (.NET Test Runner)</td><td>Pass (9/9 automated tests passing)</td></tr>
+            <tr><td>Git Release</td><td>GitHub (<code>main</code>)</td><td>Pass (Tagged <code>phase-1-complete</code>)</td></tr>
+        </tbody>
+    </table>
+    <h2>3. Automated Test Suite Results</h2>
+    <pre>
+Total Tests : 9
+Passed      : 9
+Failed      : 0
+Skipped     : 0
+Duration    : 3.0 seconds
+Tests Verified:
+[PASS] PublicIdGenerator_ShouldMatchStandardFormat
+[PASS] PublicIdGenerator_ShouldProduceHighEntropyValues
+[PASS] PasswordService_ShouldSecurelyHashAndVerifyPasswords
+[PASS] Account_Registration_ShouldForceCitizenRole
+[PASS] Workflow_VerificationTransition_ShouldRejectNonSubmittedComplaints (4 test variations)
+[PASS] PublicId_CollisionRetrySimulation_ShouldSuccessfullyRecover
+    </pre>
+    <h2>4. Oral Defense / Viva Summary</h2>
+    <blockquote>
+        <strong>Q: Why MongoDB over SQL Server?</strong><br>
+        A complaint is an evolving aggregate holding dynamic history actions, evidence metadata, and transfers. MongoDB's document model avoids rigid relational migrations and high-overhead multi-table joins while maintaining O(log N) indexed lookups.
+    </blockquote>
+    <blockquote>
+        <strong>Q: How does the Public ID retry loop prevent crashes?</strong><br>
+        With 810,000 permutations/day, the Birthday Paradox creates a ~46% collision probability at 1,000 daily submissions. CitizenController catches duplicate key exception E11000, regenerates a fresh candidate key, and safely retries up to 5 times.
+    </blockquote>
+</body>
+</html>

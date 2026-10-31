@@ -98,7 +98,8 @@
                                 @c.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy")
                             </td>
                             <td style="text-align: right;">
-                                <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
+                                <!-- Hardened Route: Passing PublicComplaintId in URL -->
+                                <a asp-action="Details" asp-route-id="@c.PublicComplaintId" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
                                     View Progress &rarr;
                                 </a>
                             </td>

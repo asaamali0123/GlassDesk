@@ -7,6 +7,7 @@ using GlassDesk.Web.Models.ViewModels;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -16,15 +17,22 @@ public class AccountController : Controller
 {
     private readonly GlassDeskDbContext _context;
     private readonly IPasswordService _passwordService;
+    private readonly IMemoryCache _memoryCache;
     private readonly ILogger<AccountController> _logger;
+
+    private const int MaxFailedAttempts = 5;
+    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(10);
 
     public AccountController(
         GlassDeskDbContext context,
         IPasswordService passwordService,
+        IMemoryCache memoryCache,
         ILogger<AccountController> logger)
     {
         _context = context;
         _passwordService = passwordService;
+        _memoryCache = memoryCache;
         _logger = logger;
     }
 
@@ -50,17 +58,64 @@ public class AccountController : Controller
         }
 
         var normalizedEmail = model.Email.Trim().ToUpperInvariant();
+        var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client";
+        var lockoutKey = $"login_lockout_{clientIp}_{normalizedEmail}";
+        var failureCountKey = $"login_failures_{clientIp}_{normalizedEmail}";
+
+        // 1. Check for Active Temporary Lockout
+        if (_memoryCache.TryGetValue(lockoutKey, out DateTime lockoutExpiryUtc))
+        {
+            var remainingMinutes = Math.Max(1, (int)Math.Ceiling((lockoutExpiryUtc - DateTime.UtcNow).TotalMinutes));
+            _logger.LogWarning("Throttled login attempt for {Email} from {IP}. Locked for {Minutes} more minute(s).",
+                normalizedEmail, clientIp, remainingMinutes);
+
+            ModelState.AddModelError(string.Empty,
+                $"Too many failed login attempts. Access is temporarily locked. Please try again in {remainingMinutes} minute(s).");
+            return View(model);
+        }
+
+        // 2. Query Active User
         var user = await _context.Users
             .Find(u => u.NormalizedEmail == normalizedEmail && u.IsActive)
             .FirstOrDefaultAsync();
 
+        // 3. Validate Credentials
         if (user == null || !_passwordService.VerifyPassword(user, model.Password, user.PasswordHash))
         {
-            ModelState.AddModelError(string.Empty, "Invalid email address or password.");
+            var currentFailures = (_memoryCache.Get<int?>(failureCountKey) ?? 0) + 1;
+
+            if (currentFailures >= MaxFailedAttempts)
+            {
+                var lockoutExpiry = DateTime.UtcNow.Add(LockoutDuration);
+                _memoryCache.Set(lockoutKey, lockoutExpiry, LockoutDuration);
+                _memoryCache.Remove(failureCountKey);
+
+                _logger.LogWarning("Account {Email} temporarily locked out from {IP} due to {Count} consecutive failures.",
+                    normalizedEmail, clientIp, currentFailures);
+
+                ModelState.AddModelError(string.Empty,
+                    "Too many failed login attempts. For security, your account access from this location is locked for 15 minutes.");
+            }
+            else
+            {
+                _memoryCache.Set(failureCountKey, currentFailures, FailureWindow);
+                var attemptsRemaining = MaxFailedAttempts - currentFailures;
+
+                _logger.LogInformation("Failed login attempt {Count}/{Max} for {Email} from {IP}",
+                    currentFailures, MaxFailedAttempts, normalizedEmail, clientIp);
+
+                ModelState.AddModelError(string.Empty,
+                    $"Invalid email address or password. ({attemptsRemaining} attempt(s) remaining before temporary lockout)");
+            }
+
             return View(model);
         }
 
-        // Issue Claims
+        // 4. Successful Authentication: Clear failed counters immediately
+        _memoryCache.Remove(failureCountKey);
+        _memoryCache.Remove(lockoutKey);
+
+        // 5. Issue Authentication Claims
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id),
@@ -86,7 +141,6 @@ public class AccountController : Controller
         _logger.LogInformation("User {Email} logged in successfully with role {Role}.", user.Email, user.Role);
         TempData["SuccessMessage"] = $"Welcome back, {user.FullName}!";
 
-        // Redirect based on role if no specific return URL
         if (string.IsNullOrEmpty(model.ReturnUrl) || !Url.IsLocalUrl(model.ReturnUrl))
         {
             return user.Role switch
@@ -122,7 +176,6 @@ public class AccountController : Controller
 
         var normalizedEmail = model.Email.Trim().ToUpperInvariant();
 
-        // Check for existing account
         var existingUser = await _context.Users
             .Find(u => u.NormalizedEmail == normalizedEmail)
             .FirstOrDefaultAsync();
@@ -133,7 +186,6 @@ public class AccountController : Controller
             return View(model);
         }
 
-        // Enforce: Public signup strictly creates Citizen accounts
         var newUser = new User
         {
             Id = ObjectId.GenerateNewId().ToString(),
