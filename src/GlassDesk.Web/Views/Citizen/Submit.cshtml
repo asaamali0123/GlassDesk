@@ -1,0 +1,79 @@
+﻿@model GlassDesk.Web.Models.ViewModels.SubmitComplaintViewModel
+@{
+    ViewData["Title"] = "Submit Civic Complaint";
+}
+
+<div style="max-width: 760px; margin: 1.5rem auto;">
+    <!-- Academic & Safety Disclaimer -->
+    <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1rem 1.25rem; margin-bottom: 1.5rem; font-size: 0.85rem;">
+        <strong style="color: #fbbf24;">⚠️ Academic Prototype Notice:</strong>
+        <span style="color: var(--text-secondary); margin-left: 0.35rem;">
+            Glass Desk is a university software engineering prototype. This portal does <strong>not</strong> dispatch emergency services (Police, Fire, Ambulance). For immediate life-safety emergencies, contact local emergency dispatch.
+        </span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2>File a Civic Complaint</h2>
+            <p style="margin-bottom: 0;">Submit a concern to the municipal verification desk. You will receive an official Public Reference ID to track progress.</p>
+        </div>
+
+        <form asp-action="Submit" method="post" novalidate>
+            @Html.AntiForgeryToken()
+
+            <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+
+            <div class="form-group">
+                <label asp-for="Title" class="form-label"></label>
+                <input asp-for="Title" class="form-control" placeholder="Brief summary of the issue (e.g. Major water leak on Main Boulevard)" autofocus />
+                <span asp-validation-for="Title" class="validation-error"></span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label asp-for="CategoryId" class="form-label"></label>
+                    <select asp-for="CategoryId" asp-items="Model.Categories" class="form-select">
+                        <option value="">-- Select Civic Category --</option>
+                    </select>
+                    <span asp-validation-for="CategoryId" class="validation-error"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="ApproximateArea" class="form-label"></label>
+                    <input asp-for="ApproximateArea" class="form-control" placeholder="e.g. Sector G-10/4, Near Central Park" />
+                    <span asp-validation-for="ApproximateArea" class="validation-error"></span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="CitizenUrgency" class="form-label"></label>
+                <select asp-for="CitizenUrgency" class="form-select">
+                    <option value="1">Low - Routine maintenance / non-disruptive</option>
+                    <option value="2" selected>Normal - Noticeable inconvenience</option>
+                    <option value="3">High - Severe disruption or hazard</option>
+                </select>
+                <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                    Your urgency rating is input for the Verification Officer, who assigns official department priority.
+                </span>
+                <span asp-validation-for="CitizenUrgency" class="validation-error"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Description" class="form-label"></label>
+                <textarea asp-for="Description" rows="5" class="form-control" placeholder="Provide accurate details about what occurred, exact landmarks, and the impact on the neighborhood..."></textarea>
+                <span asp-validation-for="Description" class="validation-error"></span>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+                <a asp-action="MyComplaints" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary" style="padding: 0.7rem 1.5rem;">
+                    Submit Complaint for Verification &rarr;
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

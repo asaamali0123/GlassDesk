@@ -1,0 +1,30 @@
+﻿@{
+    ViewData["Title"] = "Access Denied";
+}
+
+<div style="max-width: 500px; margin: 4rem auto; text-align: center;">
+    <div class="card" style="border-top: 4px solid #ef4444; padding: 2.5rem 1.5rem;">
+        <div style="font-size: 3rem; margin-bottom: 1rem;">🔒</div>
+        <h2>Access Restricted</h2>
+        <p style="margin-top: 0.5rem; color: var(--text-secondary);">
+            Your current account role does not possess authorization to access this resource or perform this action.
+        </p>
+
+        <div class="card" style="background-color: var(--bg-surface-elevated); margin: 1.5rem 0; padding: 1rem; font-size: 0.85rem; text-align: left; color: var(--text-secondary);">
+            <strong>Security Boundary:</strong>
+            Glass Desk strictly enforces role and department isolation on the server. Unauthorized access attempts are blocked.
+        </div>
+
+        <div style="display: flex; justify-content: center; gap: 1rem;">
+            <a asp-controller="Home" asp-action="Index" class="btn btn-secondary">Return Home</a>
+            @if (User.Identity?.IsAuthenticated == true && User.IsInRole("Citizen"))
+            {
+                <a asp-controller="Citizen" asp-action="MyComplaints" class="btn btn-primary">My Complaints</a>
+            }
+            @if (User.Identity?.IsAuthenticated == true && User.IsInRole("VerificationOfficer"))
+            {
+                <a asp-controller="Verification" asp-action="Queue" class="btn btn-primary">Verification Queue</a>
+            }
+        </div>
+    </div>
+</div>

@@ -1,0 +1,111 @@
+﻿@model IEnumerable<GlassDesk.Web.Domain.Entities.Complaint>
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = "My Complaints";
+}
+
+<div style="margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 1.5rem;">
+        <div>
+            <h2>My Registered Complaints</h2>
+            <p style="margin-bottom: 0;">Track verification, assignment, and resolution progress for your civic reports.</p>
+        </div>
+        <a asp-action="Submit" class="btn btn-primary">
+            + File New Complaint
+        </a>
+    </div>
+
+    @if (!Model.Any())
+    {
+        <div class="card" style="text-align: center; padding: 3.5rem 1.5rem;">
+            <div style="font-size: 3rem; margin-bottom: 1rem;">📋</div>
+            <h3>No Complaints Filed Yet</h3>
+            <p style="max-width: 480px; margin: 0 auto 1.5rem;">
+                You haven't submitted any civic concerns. When you file an issue, you'll receive a public reference ID to track its progress right here.
+            </p>
+            <a asp-action="Submit" class="btn btn-primary">
+                File Your First Complaint
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="card" style="padding: 0; overflow-x: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Reference ID</th>
+                        <th>Title & Category</th>
+                        <th>Approx. Area</th>
+                        <th>Urgency / Priority</th>
+                        <th>Status</th>
+                        <th>Submitted</th>
+                        <th style="text-align: right;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model)
+                    {
+                        <tr>
+                            <td style="font-family: monospace; font-weight: 600; color: var(--brand-primary);">
+                                @c.PublicComplaintId
+                            </td>
+                            <td>
+                                <div style="font-weight: 600; color: var(--text-primary);">@c.Title</div>
+                                <div style="font-size: 0.8rem; color: var(--text-muted);">@c.CategoryName</div>
+                            </td>
+                            <td style="color: var(--text-secondary); font-size: 0.85rem;">
+                                @c.ApproximateArea
+                            </td>
+                            <td>
+                                @if (c.OfficialPriority.HasValue)
+                                {
+                                    <span class="badge @(c.OfficialPriority == PriorityLevel.Critical ? "badge-critical" : "badge-assigned")">
+                                        Official: @c.OfficialPriority.Value
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-submitted">
+                                        Urgency: @c.CitizenUrgency
+                                    </span>
+                                }
+                            </td>
+                            <td>
+                                @switch (c.Status)
+                                {
+                                    case ComplaintStatus.Submitted:
+                                        <span class="badge badge-submitted">Submitted</span>
+                                        break;
+                                    case ComplaintStatus.UnderVerification:
+                                        <span class="badge badge-verification">Under Verification</span>
+                                        break;
+                                    case ComplaintStatus.VerifiedAssigned:
+                                        <span class="badge badge-assigned">Verified & Assigned</span>
+                                        break;
+                                    case ComplaintStatus.InProgress:
+                                        <span class="badge badge-assigned">In Progress</span>
+                                        break;
+                                    case ComplaintStatus.ResolvedCitizenConfirmed:
+                                        <span class="badge badge-resolved">Resolved</span>
+                                        break;
+                                    default:
+                                        <span class="badge badge-submitted">@c.Status</span>
+                                        break;
+                                }
+                            </td>
+                            <td style="color: var(--text-muted); font-size: 0.8rem;">
+                                @c.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy")
+                            </td>
+                            <td style="text-align: right;">
+                                <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
+                                    View Progress &rarr;
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

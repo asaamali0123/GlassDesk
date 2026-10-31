@@ -1,0 +1,109 @@
+﻿@model GlassDesk.Web.Models.ViewModels.ReviewComplaintViewModel
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = $"Review Complaint {Model.PublicComplaintId}";
+}
+
+<div style="max-width: 860px; margin: 1.5rem auto;">
+    <!-- Back to Queue -->
+    <div style="margin-bottom: 1rem;">
+        <a asp-action="Queue" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
+            &larr; Back to Verification Queue
+        </a>
+    </div>
+
+    <!-- Intake Summary Card (Read-only Citizen Submission) -->
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <span style="font-family: monospace; font-size: 0.95rem; color: var(--brand-primary); font-weight: 700;">
+                    @Model.PublicComplaintId
+                </span>
+                <h2 style="margin: 0.35rem 0 0.5rem 0;">@Model.Title</h2>
+                <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                    Category: <strong style="color: var(--text-primary);">@Model.CategoryName</strong> &bull;
+                    Locality: <strong style="color: var(--text-primary);">@Model.ApproximateArea</strong> &bull;
+                    Submitted: @Model.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                </div>
+            </div>
+
+            <div>
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem;">Citizen Urgency</div>
+                @switch (Model.CitizenUrgency)
+                {
+                    case UrgencyLevel.High:
+                        <span class="badge badge-critical">High</span>
+                        break;
+                    case UrgencyLevel.Normal:
+                        <span class="badge badge-verification">Normal</span>
+                        break;
+                    default:
+                        <span class="badge badge-submitted">Low</span>
+                        break;
+                }
+            </div>
+        </div>
+
+        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+            <h4 style="margin-bottom: 0.5rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Citizen Description</h4>
+            <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0;">@Model.Description</p>
+        </div>
+    </div>
+
+    <!-- Verification Decision Form -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Verification Assessment & Department Routing</h3>
+            <p style="margin-bottom: 0;">Establish the official priority level, record the justification reason, and assign the responsible department.</p>
+        </div>
+
+        <form asp-action="Assign" method="post" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="ComplaintId" />
+            <input type="hidden" asp-for="PublicComplaintId" />
+
+            <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label asp-for="AssignedDepartmentId" class="form-label"></label>
+                    <select asp-for="AssignedDepartmentId" asp-items="Model.Departments" class="form-select">
+                        <option value="">-- Choose Department --</option>
+                    </select>
+                    <span asp-validation-for="AssignedDepartmentId" class="validation-error"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="OfficialPriority" class="form-label"></label>
+                    <select asp-for="OfficialPriority" class="form-select">
+                        <option value="4">Critical - Immediate life/infrastructure hazard</option>
+                        <option value="3">High - Major disruption to community services</option>
+                        <option value="2" selected>Normal - Standard civic repair target</option>
+                        <option value="1">Low - Minor aesthetic or deferred maintenance</option>
+                    </select>
+                    <span asp-validation-for="OfficialPriority" class="validation-error"></span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="PriorityReason" class="form-label"></label>
+                <textarea asp-for="PriorityReason" rows="4" class="form-control" placeholder="Provide mandatory justification for why this official priority was assigned and any department routing notes..."></textarea>
+                <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                    Non-negotiable audit rule: Verification Officer must record a clear justification note for all priority ratings.
+                </span>
+                <span asp-validation-for="PriorityReason" class="validation-error"></span>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+                <a asp-action="Queue" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary" style="padding: 0.7rem 1.5rem;">
+                    Verify & Assign Department &rarr;
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

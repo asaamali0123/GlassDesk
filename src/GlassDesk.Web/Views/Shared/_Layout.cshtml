@@ -1,50 +1,165 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+﻿@using System.Security.Claims
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - GlassDesk.Web</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <title>@ViewData["Title"] - Glass Desk</title>
+
+    <!-- Anti-FOUC theme loader: runs synchronously before body render -->
+    <script>
+            (function () {
+                const savedTheme = localStorage.getItem('glassdesk-theme') || 'dark';
+                document.documentElement.setAttribute('data-theme', savedTheme);
+            })();
+    </script>
+
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/GlassDesk.Web.styles.css" asp-append-version="true" />
 </head>
 <body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">GlassDesk.Web</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
+    <header class="app-navbar">
+        <div class="navbar-container">
+            <!-- Brand Mark & Slogan -->
+            <a class="brand-wrapper" asp-controller="Home" asp-action="Index">
+                <div class="brand-mark">GD</div>
+                <div class="brand-text">
+                    <span class="brand-title">Glass Desk</span>
+                    <span class="brand-slogan">Every Concern. Clear Progress.</span>
+                </div>
+            </a>
+
+            <!-- Role-Specific Navigation Links -->
+            <ul class="nav-links">
+                <li><a class="nav-link" asp-controller="Home" asp-action="Index">Home</a></li>
+
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    @if (User.IsInRole("Citizen"))
+                    {
+                        <li><a class="nav-link" asp-controller="Citizen" asp-action="Submit">Submit Complaint</a></li>
+                        <li><a class="nav-link" asp-controller="Citizen" asp-action="MyComplaints">My Complaints</a></li>
+                    }
+                    @if (User.IsInRole("VerificationOfficer"))
+                    {
+                        <li><a class="nav-link" asp-controller="Verification" asp-action="Queue">Verification Queue</a></li>
+                    }
+                    @if (User.IsInRole("DepartmentOfficer"))
+                    {
+                        <li><a class="nav-link" href="#" style="opacity: 0.6; cursor: not-allowed;" title="Department Workflow (Phase 2)">Department Tasks</a></li>
+                    }
+                    @if (User.IsInRole("Supervisor"))
+                    {
+                        <li><a class="nav-link" href="#" style="opacity: 0.6; cursor: not-allowed;" title="Supervisory Oversight (Phase 3)">Supervisor Oversight</a></li>
+                    }
+                    @if (User.IsInRole("Administrator"))
+                    {
+                        <li><a class="nav-link" href="#" style="opacity: 0.6; cursor: not-allowed;" title="Admin Settings (Phase 4)">Admin Panel</a></li>
+                    }
+                }
+            </ul>
+
+            <!-- Navigation Actions: Theme Toggle & Authentication -->
+            <div class="nav-actions">
+                <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Toggle Light/Dark Theme">
+                    <span id="themeToggleIcon">☀️</span>
+                    <span id="themeToggleText">Light</span>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                    </ul>
+
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+                        <span style="font-weight: 500; font-size: 0.85rem; color: var(--text-primary);">
+                            @User.Identity.Name
+                        </span>
+                        <span class="role-badge">
+                            @(User.FindFirst(ClaimTypes.Role)?.Value ?? "User")
+                        </span>
+                        <form asp-controller="Account" asp-action="Logout" method="post" style="display: inline; margin: 0;">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
+                                Sign Out
+                            </button>
+                        </form>
+                    </div>
+                }
+                else
+                {
+                    <div style="display: flex; gap: 0.5rem;">
+                        <a class="btn btn-secondary" asp-controller="Account" asp-action="Login">Sign In</a>
+                        <a class="btn btn-primary" asp-controller="Account" asp-action="Register">Citizen Register</a>
+                    </div>
+                }
+            </div>
+        </div>
+    </header>
+
+    <!-- Global Feedback / Toast Banners -->
+    <main class="app-container">
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <div class="card" style="border-left: 4px solid #10b981; margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
+                <span style="color: #34d399; font-weight: 600;">✓ Success:</span>
+                <span style="color: var(--text-primary); margin-left: 0.5rem;">@TempData["SuccessMessage"]</span>
+            </div>
+        }
+
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="card" style="border-left: 4px solid #ef4444; margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
+                <span style="color: #f87171; font-weight: 600;">✕ Notice:</span>
+                <span style="color: var(--text-primary); margin-left: 0.5rem;">@TempData["ErrorMessage"]</span>
+            </div>
+        }
+
+        @RenderBody()
+    </main>
+
+    <!-- Academic Footer -->
+    <footer class="app-footer">
+        <div class="footer-content">
+            <div>
+                <strong>Glass Desk</strong> — <em>Report It. Track It. Resolve It.</em>
+                <div style="font-size: 0.75rem; margin-top: 0.25rem;">
+                    Software Engineering • Data Structures & Algorithms • Computer Networking
                 </div>
             </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
-
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - GlassDesk.Web - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            <div>
+                University Prototype &bull; Real LAN Demonstration Baseline
+            </div>
         </div>
     </footer>
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
+
+    <!-- Theme Toggle JavaScript -->
+    <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const toggleBtn = document.getElementById('themeToggleBtn');
+                const toggleIcon = document.getElementById('themeToggleIcon');
+                const toggleText = document.getElementById('themeToggleText');
+
+                function updateToggleUI(theme) {
+                    if (theme === 'light') {
+                        toggleIcon.textContent = '🌙';
+                        toggleText.textContent = 'Dark';
+                    } else {
+                        toggleIcon.textContent = '☀️';
+                        toggleText.textContent = 'Light';
+                    }
+                }
+
+                const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+                updateToggleUI(currentTheme);
+
+                toggleBtn.addEventListener('click', () => {
+                    const activeTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+                    const nextTheme = activeTheme === 'dark' ? 'light' : 'dark';
+
+                    document.documentElement.setAttribute('data-theme', nextTheme);
+                    localStorage.setItem('glassdesk-theme', nextTheme);
+                    updateToggleUI(nextTheme);
+                });
+            });
+    </script>
+
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

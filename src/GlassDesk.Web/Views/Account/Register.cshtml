@@ -1,0 +1,64 @@
+﻿@model GlassDesk.Web.Models.ViewModels.RegisterViewModel
+@{
+    ViewData["Title"] = "Citizen Registration";
+}
+
+<div style="max-width: 500px; margin: 2rem auto;">
+    <div class="card">
+        <div class="card-header" style="text-align: center; border-bottom: none; padding-bottom: 0;">
+            <div class="brand-mark" style="margin: 0 auto 1rem; width: 44px; height: 44px; font-size: 1.4rem;">GD</div>
+            <h2 style="margin-bottom: 0.25rem;">Citizen Registration</h2>
+            <p style="font-size: 0.9rem;">Create your account to submit and track civic complaints</p>
+        </div>
+
+        <!-- Academic & Security Role Guard Notice -->
+        <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid var(--brand-primary); padding: 0.75rem 1rem; margin-bottom: 1.5rem; font-size: 0.8rem; color: var(--text-secondary);">
+            <strong>Notice:</strong> This registration provisions a <strong>Citizen</strong> role. Staff accounts (Verifiers, Department Officers, Supervisors) are provisioned securely by System Administrators.
+        </div>
+
+        <form asp-action="Register" method="post" novalidate>
+            @Html.AntiForgeryToken()
+
+            <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+
+            <div class="form-group">
+                <label asp-for="FullName" class="form-label"></label>
+                <input asp-for="FullName" class="form-control" placeholder="e.g. Tariq Mehmood" autocomplete="name" autofocus />
+                <span asp-validation-for="FullName" class="validation-error"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email" class="form-control" placeholder="tariq@example.com" autocomplete="email" />
+                <span asp-validation-for="Email" class="validation-error"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Password" class="form-label"></label>
+                <input asp-for="Password" class="form-control" placeholder="Minimum 12 characters" autocomplete="new-password" />
+                <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">Security baseline: minimum 12 characters</span>
+                <span asp-validation-for="Password" class="validation-error"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="ConfirmPassword" class="form-label"></label>
+                <input asp-for="ConfirmPassword" class="form-control" placeholder="Re-enter password" autocomplete="new-password" />
+                <span asp-validation-for="ConfirmPassword" class="validation-error"></span>
+            </div>
+
+            <div style="margin-top: 1.5rem;">
+                <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.75rem;">
+                    Complete Registration
+                </button>
+            </div>
+        </form>
+
+        <div style="text-align: center; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); font-size: 0.85rem;">
+            Already have an account? <a asp-action="Login" class="text-brand" style="text-decoration: none; font-weight: 500;">Sign in here</a>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

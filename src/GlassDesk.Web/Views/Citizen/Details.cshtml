@@ -1,0 +1,115 @@
+﻿@model GlassDesk.Web.Domain.Entities.Complaint
+@using GlassDesk.Web.Domain.Entities
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = $"Complaint {Model.PublicComplaintId}";
+    var timeline = ViewBag.Timeline as List<ComplaintAction> ?? new List<ComplaintAction>();
+}
+
+<div style="max-width: 900px; margin: 1.5rem auto;">
+    <!-- Breadcrumb & Back Link -->
+    <div style="margin-bottom: 1rem;">
+        <a asp-action="MyComplaints" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
+            &larr; Back to My Complaints
+        </a>
+    </div>
+
+    <!-- Complaint Header Card -->
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <span style="font-family: monospace; font-size: 1rem; color: var(--brand-primary); font-weight: 700;">
+                    @Model.PublicComplaintId
+                </span>
+                <h2 style="margin: 0.35rem 0 0.5rem 0;">@Model.Title</h2>
+                <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                    Category: <strong style="color: var(--text-primary);">@Model.CategoryName</strong> &bull;
+                    Area: <strong style="color: var(--text-primary);">@Model.ApproximateArea</strong> &bull;
+                    Submitted: @Model.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                </div>
+            </div>
+
+            <div style="text-align: right;">
+                <div style="margin-bottom: 0.5rem;">
+                    @switch (Model.Status)
+                    {
+                        case ComplaintStatus.Submitted:
+                            <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Submitted</span>
+                            break;
+                        case ComplaintStatus.UnderVerification:
+                            <span class="badge badge-verification" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Under Verification</span>
+                            break;
+                        case ComplaintStatus.VerifiedAssigned:
+                            <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Verified & Assigned</span>
+                            break;
+                        default:
+                            <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">@Model.Status</span>
+                            break;
+                    }
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">
+                    Assigned: <strong>@(Model.AssignedDepartmentName ?? "Awaiting Verification")</strong>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border-subtle);">
+            <h4 style="margin-bottom: 0.5rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Description of Issue</h4>
+            <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0;">@Model.Description</p>
+        </div>
+
+        @if (Model.OfficialPriority.HasValue)
+        {
+            <div class="card" style="margin-top: 1.25rem; background-color: var(--bg-surface-elevated); border-left: 3px solid var(--brand-primary); padding: 0.75rem 1rem; font-size: 0.85rem;">
+                <strong style="color: var(--text-primary);">Official Verification Priority:</strong>
+                <span class="badge @(Model.OfficialPriority == PriorityLevel.Critical ? "badge-critical" : "badge-assigned")" style="margin: 0 0.5rem;">
+                    @Model.OfficialPriority.Value
+                </span>
+                <span style="color: var(--text-secondary);">Reason: "@Model.PriorityReason"</span>
+            </div>
+        }
+    </div>
+
+    <!-- Chronological Workflow Timeline -->
+    <div class="card">
+        <h3 style="margin-bottom: 1rem; font-size: 1.15rem;">Progress Timeline</h3>
+
+        @if (!timeline.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem;">No action history recorded yet.</p>
+        }
+        else
+        {
+            <div style="position: relative; padding-left: 1.5rem; border-left: 2px solid var(--border-subtle); margin-left: 0.75rem;">
+                @foreach (var action in timeline)
+                {
+                    <div style="position: relative; margin-bottom: 1.5rem;">
+                        <!-- Timeline Dot -->
+                        <div style="position: absolute; left: -1.95rem; top: 0.15rem; width: 12px; height: 12px; border-radius: 50%; background-color: var(--brand-primary); border: 2px solid var(--bg-surface);"></div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem;">
+                            <div style="font-weight: 600; color: var(--text-primary); font-size: 0.95rem;">
+                                @action.ActionType
+                                <span class="role-badge" style="margin-left: 0.4rem; font-size: 0.65rem;">@action.ActorRole</span>
+                            </div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">
+                                @action.TimestampUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm:ss")
+                            </div>
+                        </div>
+
+                        <div style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 0.25rem;">
+                            @action.PublicSummary
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(action.Reason) && action.Reason != action.PublicSummary)
+                        {
+                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem; font-style: italic;">
+                                Note: "@action.Reason"
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
