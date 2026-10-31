@@ -48,6 +48,13 @@ public class VerificationController : Controller
             return RedirectToAction(nameof(Queue));
         }
 
+        // State Machine Guard: Only allow review for Submitted complaints
+        if (complaint.Status != ComplaintStatus.Submitted && complaint.Status != ComplaintStatus.UnderVerification)
+        {
+            TempData["ErrorMessage"] = $"Complaint {complaint.PublicComplaintId} is currently '{complaint.Status}' and cannot be processed in verification.";
+            return RedirectToAction(nameof(Queue));
+        }
+
         var model = new ReviewComplaintViewModel
         {
             ComplaintId = complaint.Id,
@@ -86,13 +93,24 @@ public class VerificationController : Controller
             return RedirectToAction(nameof(Queue));
         }
 
+        // STRICT STATE MACHINE GUARD (FR-16): Prevent invalid status transitions
+        if (complaint.Status != ComplaintStatus.Submitted && complaint.Status != ComplaintStatus.UnderVerification)
+        {
+            _logger.LogWarning("Invalid state transition rejected: Complaint {PublicId} is in status {Status}, cannot transition to VerifiedAssigned.",
+                complaint.PublicComplaintId, complaint.Status);
+
+            TempData["ErrorMessage"] = $"Invalid Workflow Action: Complaint {complaint.PublicComplaintId} is currently '{complaint.Status}' and cannot be re-verified.";
+            return RedirectToAction(nameof(Queue));
+        }
+
+        // Verify that target department exists AND is active
         var department = await _context.Departments
-            .Find(d => d.Id == model.AssignedDepartmentId)
+            .Find(d => d.Id == model.AssignedDepartmentId && d.IsActive)
             .FirstOrDefaultAsync();
 
         if (department == null)
         {
-            ModelState.AddModelError("AssignedDepartmentId", "Selected department is invalid.");
+            ModelState.AddModelError("AssignedDepartmentId", "Selected department is invalid or currently inactive.");
             model.Departments = await GetDepartmentSelectListAsync();
             return View("Review", model);
         }
@@ -121,7 +139,7 @@ public class VerificationController : Controller
             ActorId = verifierId,
             ActorName = verifierName,
             ActorRole = UserRole.VerificationOfficer,
-            FromStatus = ComplaintStatus.Submitted,
+            FromStatus = complaint.Status,
             ToStatus = ComplaintStatus.VerifiedAssigned,
             Reason = model.PriorityReason.Trim(),
             PublicSummary = $"Complaint verified. Official priority set to '{model.OfficialPriority}' and routed to {department.Name}.",
@@ -130,7 +148,7 @@ public class VerificationController : Controller
 
         await _context.ComplaintActions.InsertOneAsync(action);
 
-        _logger.LogInformation("Complaint {PublicId} verified by {VerifierName} and assigned to {Department}",
+        _logger.LogInformation("Complaint {PublicId} successfully verified by {VerifierName} and assigned to {Department}",
             complaint.PublicComplaintId, verifierName, department.Name);
 
         TempData["SuccessMessage"] = $"Complaint {complaint.PublicComplaintId} has been verified and routed to {department.Name}.";

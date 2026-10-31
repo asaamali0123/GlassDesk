@@ -17,6 +17,7 @@ public class CitizenController : Controller
 {
     private readonly GlassDeskDbContext _context;
     private readonly ILogger<CitizenController> _logger;
+    private const int MaxPublicIdGenerationAttempts = 5;
 
     public CitizenController(GlassDeskDbContext context, ILogger<CitizenController> logger)
     {
@@ -50,23 +51,19 @@ public class CitizenController : Controller
 
         // Fetch selected category to get default department recommendation
         var category = await _context.Categories
-            .Find(c => c.Id == model.CategoryId)
+            .Find(c => c.Id == model.CategoryId && c.IsActive)
             .FirstOrDefaultAsync();
 
         if (category == null)
         {
-            ModelState.AddModelError("CategoryId", "Selected category is invalid.");
+            ModelState.AddModelError("CategoryId", "Selected category is invalid or inactive.");
             model.Categories = await GetCategorySelectListAsync();
             return View(model);
         }
 
-        // Generate unique Public Complaint ID
-        var publicId = PublicIdGenerator.Generate();
-
         var complaint = new Complaint
         {
             Id = ObjectId.GenerateNewId().ToString(),
-            PublicComplaintId = publicId,
             CitizenId = citizenId,
             CitizenFullName = citizenName,
             CitizenEmail = citizenEmail,
@@ -82,12 +79,10 @@ public class CitizenController : Controller
             CreatedAtUtc = DateTime.UtcNow
         };
 
-        // Create initial timeline event in ComplaintActions
         var initialAction = new ComplaintAction
         {
             Id = ObjectId.GenerateNewId().ToString(),
             ComplaintId = complaint.Id,
-            PublicComplaintId = publicId,
             ActionType = "Submission",
             ActorId = citizenId,
             ActorName = citizenName,
@@ -99,13 +94,46 @@ public class CitizenController : Controller
             TimestampUtc = DateTime.UtcNow
         };
 
-        // Persist to MongoDB
-        await _context.Complaints.InsertOneAsync(complaint);
-        await _context.ComplaintActions.InsertOneAsync(initialAction);
+        // Collision-Safe Persistence Loop (handles MongoDB E11000 duplicate key index collisions)
+        var inserted = false;
+        var attempts = 0;
 
-        _logger.LogInformation("Complaint {PublicId} submitted by Citizen {CitizenId}", publicId, citizenId);
+        while (!inserted && attempts < MaxPublicIdGenerationAttempts)
+        {
+            attempts++;
+            var candidatePublicId = PublicIdGenerator.Generate();
+            complaint.PublicComplaintId = candidatePublicId;
+            initialAction.PublicComplaintId = candidatePublicId;
 
-        TempData["SuccessMessage"] = $"Your complaint has been submitted successfully! Your Public Reference ID is: {publicId}";
+            try
+            {
+                await _context.Complaints.InsertOneAsync(complaint);
+                await _context.ComplaintActions.InsertOneAsync(initialAction);
+                inserted = true;
+            }
+            catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+            {
+                _logger.LogWarning("Public Complaint ID collision detected for {PublicId} on attempt {Attempt}. Retrying with new ID...", candidatePublicId, attempts);
+
+                // Clean up potential orphan complaint document if failure was on actions collection
+                await _context.Complaints.DeleteOneAsync(c => c.Id == complaint.Id);
+                complaint.Id = ObjectId.GenerateNewId().ToString();
+                initialAction.Id = ObjectId.GenerateNewId().ToString();
+                initialAction.ComplaintId = complaint.Id;
+            }
+        }
+
+        if (!inserted)
+        {
+            _logger.LogError("Failed to generate a unique Public Complaint ID after {MaxAttempts} attempts.", MaxPublicIdGenerationAttempts);
+            ModelState.AddModelError(string.Empty, "System was unable to generate a unique reference ticket. Please submit again.");
+            model.Categories = await GetCategorySelectListAsync();
+            return View(model);
+        }
+
+        _logger.LogInformation("Complaint {PublicId} successfully submitted by Citizen {CitizenId}", complaint.PublicComplaintId, citizenId);
+
+        TempData["SuccessMessage"] = $"Your complaint has been submitted successfully! Your Public Reference ID is: {complaint.PublicComplaintId}";
         return RedirectToAction(nameof(MyComplaints));
     }
 
