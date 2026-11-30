@@ -1,10 +1,12 @@
 ﻿using System.Security.Claims;
 using GlassDesk.Web.Data;
+using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Models.ViewModels;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace GlassDesk.Web.Controllers;
@@ -80,10 +82,20 @@ public class CitizenController : Controller
     {
         var citizenId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
-        // Route hardening: Query by PublicComplaintId first, fallback to internal Id
-        var complaint = await _context.Complaints
-            .Find(c => (c.PublicComplaintId == id || c.Id == id) && c.CitizenId == citizenId)
+        Complaint? complaint = null;
+
+        // 1. Primary Query: Query by PublicComplaintId (plain string lookup - zero ObjectId parsing)
+        complaint = await _context.Complaints
+            .Find(c => c.PublicComplaintId == id && c.CitizenId == citizenId)
             .FirstOrDefaultAsync();
+
+        // 2. Fallback: Only query internal Id if id is a valid 24-digit hex ObjectId
+        if (complaint == null && ObjectId.TryParse(id, out _))
+        {
+            complaint = await _context.Complaints
+                .Find(c => c.Id == id && c.CitizenId == citizenId)
+                .FirstOrDefaultAsync();
+        }
 
         if (complaint == null)
         {
