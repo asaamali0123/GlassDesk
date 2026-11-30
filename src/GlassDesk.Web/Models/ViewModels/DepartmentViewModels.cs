@@ -1,0 +1,42 @@
+using System.ComponentModel.DataAnnotations;
+using GlassDesk.Web.Domain.Entities;
+using GlassDesk.Web.Domain.Enums;
+
+namespace GlassDesk.Web.Models.ViewModels;
+
+public class DepartmentQueueViewModel
+{
+    public string DepartmentId { get; set; } = string.Empty;
+    public string DepartmentName { get; set; } = string.Empty;
+    public List<Complaint> Complaints { get; set; } = new();
+    public string? CurrentFilter { get; set; }
+
+    public int TotalCount => Complaints.Count;
+    public int VerifiedAssignedCount => Complaints.Count(c => c.Status == ComplaintStatus.VerifiedAssigned);
+    public int InProgressCount => Complaints.Count(c => c.Status == ComplaintStatus.InProgress);
+}
+
+public class DepartmentComplaintDetailViewModel
+{
+    public Complaint Complaint { get; set; } = new();
+    public List<ComplaintAction> Timeline { get; set; } = new();
+    public AddProgressUpdateViewModel ProgressModel { get; set; } = new();
+    public string? AcknowledgeNotes { get; set; }
+}
+
+public class AddProgressUpdateViewModel
+{
+    [Required(ErrorMessage = "Complaint identifier is required")]
+    public string ComplaintId { get; set; } = string.Empty;
+
+    public string PublicComplaintId { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Progress update message is required")]
+    [StringLength(1000, MinimumLength = 5, ErrorMessage = "Progress update must be between 5 and 1000 characters")]
+    [Display(Name = "Public Progress Update")]
+    public string PublicSummary { get; set; } = string.Empty;
+
+    [StringLength(2000, ErrorMessage = "Internal notes cannot exceed 2000 characters")]
+    [Display(Name = "Internal Staff Notes (Optional - Staff Only)")]
+    public string? InternalNotes { get; set; }
+}

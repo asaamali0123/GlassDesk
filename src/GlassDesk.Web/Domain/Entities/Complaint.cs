@@ -1,4 +1,4 @@
-﻿using MongoDB.Bson;
+using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using GlassDesk.Web.Domain.Enums;
 
@@ -37,4 +37,5 @@ public class Complaint
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; set; }
+    public DateTime? AcknowledgedAtUtc { get; set; }
 }

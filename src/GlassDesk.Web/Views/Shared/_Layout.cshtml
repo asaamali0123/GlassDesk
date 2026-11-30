@@ -1,4 +1,4 @@
-﻿@using System.Security.Claims
+@using System.Security.Claims
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -45,7 +45,7 @@
                     }
                     @if (User.IsInRole("DepartmentOfficer"))
                     {
-                        <li><a class="nav-link" href="#" style="opacity: 0.6; cursor: not-allowed;" title="Department Workflow (Phase 2)">Department Tasks</a></li>
+                        <li><a class="nav-link" asp-controller="Department" asp-action="Queue">Department Tasks</a></li>
                     }
                     @if (User.IsInRole("Supervisor"))
                     {
