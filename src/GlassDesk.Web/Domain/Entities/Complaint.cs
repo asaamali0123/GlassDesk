@@ -35,6 +35,13 @@ public class Complaint
     public string? AssignedDepartmentId { get; set; }
     public string? AssignedDepartmentName { get; set; }
 
+    // Transfer tracking
+    public int TransferCount { get; set; } = 0;
+    public string? PreviousDepartmentId { get; set; }
+    public string? PreviousDepartmentName { get; set; }
+    public DateTime? TransferredAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; set; }
+    public DateTime? AcknowledgedAtUtc { get; set; }
 }

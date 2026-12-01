@@ -83,8 +83,11 @@
                                     case ComplaintStatus.VerifiedAssigned:
                                         <span class="badge badge-assigned">Verified & Assigned</span>
                                         break;
+                                    case ComplaintStatus.Transferred:
+                                        <span class="badge badge-transferred">Transferred</span>
+                                        break;
                                     case ComplaintStatus.InProgress:
-                                        <span class="badge badge-assigned">In Progress</span>
+                                        <span class="badge badge-verification">In Progress</span>
                                         break;
                                     case ComplaintStatus.ResolvedCitizenConfirmed:
                                         <span class="badge badge-resolved">Resolved</span>

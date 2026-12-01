@@ -30,12 +30,15 @@ public class GlassDeskDbContext
     public IMongoCollection<ComplaintAction> ComplaintActions =>
         _database.GetCollection<ComplaintAction>("complaintActions");
 
+    public IMongoCollection<Notification> Notifications =>
+        _database.GetCollection<Notification>("notifications");
+
     /// <summary>
     /// Creates essential MongoDB indexes if they do not already exist.
     /// </summary>
     public async Task EnsureIndexesAsync()
     {
-        // 1. Unique index on PublicComplaintId
+        // 1. Unique index on PublicComplaintId & queue query indexes
         var complaintIndexBuilder = Builders<Complaint>.IndexKeys;
         var publicIdIndexModel = new CreateIndexModel<Complaint>(
             complaintIndexBuilder.Ascending(c => c.PublicComplaintId),
@@ -66,13 +69,38 @@ public class GlassDeskDbContext
 
         await Users.Indexes.CreateOneAsync(emailIndexModel);
 
-        // 3. Index on ComplaintActions for chronological timeline queries
+        // 3. Indexes on ComplaintActions for timeline and Supervisor transfer analytics
         var actionIndexBuilder = Builders<ComplaintAction>.IndexKeys;
         var actionTimelineModel = new CreateIndexModel<ComplaintAction>(
             actionIndexBuilder.Ascending(a => a.ComplaintId).Ascending(a => a.TimestampUtc),
             new CreateIndexOptions { Name = "ix_actions_complaint_timeline" }
         );
+        var actionTypeTimestampModel = new CreateIndexModel<ComplaintAction>(
+            actionIndexBuilder.Ascending(a => a.ActionType).Descending(a => a.TimestampUtc),
+            new CreateIndexOptions { Name = "ix_actions_type_timestamp" }
+        );
 
-        await ComplaintActions.Indexes.CreateOneAsync(actionTimelineModel);
+        await ComplaintActions.Indexes.CreateManyAsync(new[]
+        {
+            actionTimelineModel,
+            actionTypeTimestampModel
+        });
+
+        // 4. Indexes on Notifications for recipient and department queries
+        var notifIndexBuilder = Builders<Notification>.IndexKeys;
+        var notifRecipientModel = new CreateIndexModel<Notification>(
+            notifIndexBuilder.Ascending(n => n.RecipientUserId).Ascending(n => n.IsRead).Descending(n => n.CreatedAtUtc),
+            new CreateIndexOptions { Name = "ix_notifications_recipient_created" }
+        );
+        var notifDeptModel = new CreateIndexModel<Notification>(
+            notifIndexBuilder.Ascending(n => n.TargetDepartmentId).Ascending(n => n.IsRead).Descending(n => n.CreatedAtUtc),
+            new CreateIndexOptions { Name = "ix_notifications_dept_created" }
+        );
+
+        await Notifications.Indexes.CreateManyAsync(new[]
+        {
+            notifRecipientModel,
+            notifDeptModel
+        });
     }
 }

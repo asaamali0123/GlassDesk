@@ -1,0 +1,214 @@
+﻿@model GlassDesk.Web.Models.ViewModels.SupervisorTransferReviewViewModel
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = "Supervisor Oversight - Transfer Patterns & Audit";
+}
+
+<div style="margin-bottom: 2rem;">
+    <!-- Header -->
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
+                Supervisory Oversight &bull; Read-Only Audit
+            </span>
+            <h2>Department Transfer Patterns &amp; Routing Oversight</h2>
+            <p style="margin-bottom: 0;">Monitor inter-department reassignments, identify triage bottlenecks, and review transfer justifications across municipal departments.</p>
+        </div>
+    </div>
+
+    <!-- Summary KPI Cards -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+        <div class="card" style="padding: 1rem 1.25rem;">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Total Transfer Events</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--text-primary); margin-top: 0.25rem;">@Model.TotalTransferEvents</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--brand-primary);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Complaints Transferred</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--brand-primary); margin-top: 0.25rem;">@Model.DistinctComplaintsTransferred</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-transferred-text);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Awaiting Destination Ack</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-transferred-text); margin-top: 0.25rem;">@Model.CurrentlyAwaitingAcknowledgment</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-verification-text);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Multi-Hop Transfers (2+)</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-verification-text); margin-top: 0.25rem;">@Model.MultiTransferComplaintsCount</div>
+        </div>
+    </div>
+
+    <!-- Pattern Matrices Grid -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+        <!-- Inter-Department Routing Matrix -->
+        <div class="card" style="padding: 1.25rem;">
+            <div class="card-header" style="margin-bottom: 0.75rem;">
+                <h3 style="margin-bottom: 0.2rem;">Inter-Department Routing Pairs</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">Most frequent origin &rarr; destination handoffs.</p>
+            </div>
+            @if (!Model.RoutingPatterns.Any())
+            {
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0;">No transfer patterns recorded yet.</p>
+            }
+            else
+            {
+                <div style="overflow-x: auto;">
+                    <table class="data-table" style="margin-top: 0;">
+                        <thead>
+                            <tr>
+                                <th>Origin &rarr; Destination</th>
+                                <th>Count</th>
+                                <th>Latest</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in Model.RoutingPatterns)
+                            {
+                                <tr>
+                                    <td>
+                                        <span style="color: var(--text-secondary);">@p.FromDepartmentName</span>
+                                        <span style="color: var(--status-transferred-text); margin: 0 0.35rem;">&rarr;</span>
+                                        <strong style="color: var(--text-primary);">@p.ToDepartmentName</strong>
+                                    </td>
+                                    <td>
+                                        <span class="badge badge-transferred">@p.TransferCount</span>
+                                    </td>
+                                    <td style="color: var(--text-muted); font-size: 0.8rem;">
+                                        @p.LastTransferredAtUtc.ToLocalTime().ToString("MMM dd, HH:mm")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <!-- Department Flow Summary -->
+        <div class="card" style="padding: 1.25rem;">
+            <div class="card-header" style="margin-bottom: 0.75rem;">
+                <h3 style="margin-bottom: 0.2rem;">Department Transfer Volume</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">Outbound misroutes vs. inbound reassignments.</p>
+            </div>
+            @if (!Model.DepartmentFlows.Any())
+            {
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0;">No department transfer activity recorded yet.</p>
+            }
+            else
+            {
+                <div style="overflow-x: auto;">
+                    <table class="data-table" style="margin-top: 0;">
+                        <thead>
+                            <tr>
+                                <th>Department</th>
+                                <th>Outbound</th>
+                                <th>Inbound</th>
+                                <th>Pending Ack</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var d in Model.DepartmentFlows)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@d.DepartmentName</strong>
+                                        <span style="font-size: 0.75rem; color: var(--text-muted);">(@d.DepartmentCode)</span>
+                                    </td>
+                                    <td>@d.OutboundTransfers</td>
+                                    <td>@d.InboundTransfers</td>
+                                    <td>
+                                        @if (d.PendingAcknowledgmentCount > 0)
+                                        {
+                                            <span class="badge badge-transferred">@d.PendingAcknowledgmentCount</span>
+                                        }
+                                        else
+                                        {
+                                            <span style="color: var(--text-muted);">0</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Audit Log Filter & Table -->
+    <div class="card" style="padding: 1.25rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
+            <div>
+                <h3 style="margin-bottom: 0.2rem;">Transfer Audit Log</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">Chronological record of department-to-department transfers and justifications.</p>
+            </div>
+
+            <form asp-action="Transfers" method="get" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                <select name="departmentId" asp-items="Model.DepartmentOptions" class="form-select" style="width: auto; min-width: 240px; padding: 0.45rem 0.75rem; font-size: 0.85rem;">
+                    <option value="">All Departments (Origin or Destination)</option>
+                </select>
+                <button type="submit" class="btn btn-primary" style="padding: 0.45rem 0.9rem; font-size: 0.85rem;">Filter</button>
+                @if (!string.IsNullOrEmpty(Model.SelectedDepartmentId))
+                {
+                    <a asp-action="Transfers" class="btn btn-secondary" style="padding: 0.45rem 0.9rem; font-size: 0.85rem;">Clear</a>
+                }
+            </form>
+        </div>
+
+        @if (!Model.RecentTransfers.Any())
+        {
+            <div style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">
+                No transfer audit entries match the selected filter.
+            </div>
+        }
+        else
+        {
+            <div style="overflow-x: auto;">
+                <table class="data-table" style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Complaint</th>
+                            <th>Routing</th>
+                            <th>Initiating Officer</th>
+                            <th>Transfer Justification</th>
+                            <th>Timestamp</th>
+                            <th style="text-align: right;">Audit</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.RecentTransfers)
+                        {
+                            <tr>
+                                <td style="font-family: monospace; font-weight: 600; color: var(--brand-primary);">
+                                    @row.PublicComplaintId
+                                </td>
+                                <td>
+                                    <div style="font-size: 0.85rem;">
+                                        <span style="color: var(--text-secondary);">@row.FromDepartmentName</span>
+                                        <span style="color: var(--status-transferred-text);">&rarr;</span>
+                                        <strong style="color: var(--text-primary);">@row.ToDepartmentName</strong>
+                                    </div>
+                                    <div style="font-size: 0.75rem; color: var(--text-muted);">
+                                        @(row.FromStatus?.ToString() ?? "Unknown") &rarr; @row.ToStatus
+                                    </div>
+                                </td>
+                                <td style="font-size: 0.85rem; color: var(--text-secondary);">
+                                    @row.InitiatingOfficerName
+                                </td>
+                                <td style="font-size: 0.85rem; color: var(--text-primary); max-width: 340px;">
+                                    @row.TransferReason
+                                </td>
+                                <td style="font-size: 0.8rem; color: var(--text-muted); white-space: nowrap;">
+                                    @row.TimestampUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                                </td>
+                                <td style="text-align: right;">
+                                    <a asp-action="Details" asp-route-id="@row.PublicComplaintId" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
+                                        Inspect &rarr;
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

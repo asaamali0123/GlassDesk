@@ -1,0 +1,341 @@
+﻿using System.Security.Claims;
+using GlassDesk.Web.Data;
+using GlassDesk.Web.Domain.Entities;
+using GlassDesk.Web.Domain.Enums;
+using GlassDesk.Web.Models.ViewModels;
+using GlassDesk.Web.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using MongoDB.Bson;
+using MongoDB.Driver;
+
+namespace GlassDesk.Web.Controllers;
+
+[Authorize(Roles = "DepartmentOfficer")]
+public class DepartmentController : Controller
+{
+    private readonly GlassDeskDbContext _context;
+    private readonly IComplaintWorkflowService _workflowService;
+    private readonly ILogger<DepartmentController> _logger;
+
+    public DepartmentController(
+        GlassDeskDbContext context,
+        IComplaintWorkflowService workflowService,
+        ILogger<DepartmentController> logger)
+    {
+        _context = context;
+        _workflowService = workflowService;
+        _logger = logger;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Queue(string? filter)
+    {
+        var departmentId = User.FindFirstValue("DepartmentId");
+        var departmentName = User.FindFirstValue("DepartmentName") ?? "Department";
+
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            TempData["ErrorMessage"] = "Unauthorized: No department assignment found for your staff account.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        var activeStatuses = new[]
+        {
+            ComplaintStatus.VerifiedAssigned,
+            ComplaintStatus.Transferred,
+            ComplaintStatus.InProgress
+        };
+
+        var allActiveFilter = Builders<Complaint>.Filter.And(
+            Builders<Complaint>.Filter.Eq(c => c.AssignedDepartmentId, departmentId),
+            Builders<Complaint>.Filter.In(c => c.Status, activeStatuses)
+        );
+
+        var allActiveComplaints = await _context.Complaints
+            .Find(allActiveFilter)
+            .SortByDescending(c => c.OfficialPriority)
+            .ThenBy(c => c.CreatedAtUtc)
+            .ToListAsync();
+
+        var normalizedFilter = filter?.ToLowerInvariant();
+        var filteredComplaints = normalizedFilter switch
+        {
+            "verified" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.VerifiedAssigned).ToList(),
+            "transferred" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Transferred).ToList(),
+            "progress" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.InProgress).ToList(),
+            _ => allActiveComplaints
+        };
+
+        var viewModel = new DepartmentQueueViewModel
+        {
+            DepartmentId = departmentId,
+            DepartmentName = departmentName,
+            Complaints = filteredComplaints,
+            CurrentFilter = normalizedFilter,
+            AllActiveCount = allActiveComplaints.Count,
+            VerifiedAssignedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.VerifiedAssigned),
+            TransferredCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Transferred),
+            InProgressCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.InProgress)
+        };
+
+        return View(viewModel);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Details(string id)
+    {
+        var departmentId = User.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            TempData["ErrorMessage"] = "Unauthorized: No department assignment found for your staff account.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        var complaint = await FindOwnedComplaintSafelyAsync(id, departmentId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to view it.";
+            return RedirectToAction(nameof(Queue));
+        }
+
+        var timeline = await _context.ComplaintActions
+            .Find(a => a.ComplaintId == complaint.Id)
+            .SortBy(a => a.TimestampUtc)
+            .ToListAsync();
+
+        var viewModel = new DepartmentComplaintDetailViewModel
+        {
+            Complaint = complaint,
+            Timeline = timeline,
+            ProgressModel = new AddProgressUpdateViewModel
+            {
+                ComplaintId = complaint.Id,
+                PublicComplaintId = complaint.PublicComplaintId
+            }
+        };
+
+        return View(viewModel);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Acknowledge(string id, string? notes)
+    {
+        var input = new AcknowledgeComplaintInput(id, notes);
+        var result = await _workflowService.AcknowledgeComplaintAsync(input, User);
+
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        TempData["SuccessMessage"] = $"Complaint {result.Value!.PublicComplaintId} acknowledged. Work is now InProgress.";
+        return RedirectToAction(nameof(Details), new { id = result.Value.PublicComplaintId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddProgress(AddProgressUpdateViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            return await BuildDetailViewWithErrorsAsync(model.ComplaintId, model);
+        }
+
+        var input = new AddProgressUpdateInput(model.ComplaintId, model.PublicSummary, model.InternalNotes);
+        var result = await _workflowService.AddProgressUpdateAsync(input, User);
+
+        if (!result.Success)
+        {
+            ModelState.AddModelError(string.Empty, result.ErrorMessage ?? "Failed to add progress update.");
+            return await BuildDetailViewWithErrorsAsync(model.ComplaintId, model);
+        }
+
+        TempData["SuccessMessage"] = "Progress update successfully logged on the timeline.";
+        return RedirectToAction(nameof(Details), new { id = result.Value!.PublicComplaintId });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Transfer(string id)
+    {
+        var departmentId = User.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            TempData["ErrorMessage"] = "Unauthorized: No department assignment found for your staff account.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        var complaint = await FindOwnedComplaintSafelyAsync(id, departmentId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to transfer it.";
+            return RedirectToAction(nameof(Queue));
+        }
+
+        if (complaint.Status == ComplaintStatus.Transferred)
+        {
+            TempData["ErrorMessage"] = "This complaint is in 'Transferred' status and must be acknowledged before it can be transferred again.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        if (complaint.Status != ComplaintStatus.VerifiedAssigned && complaint.Status != ComplaintStatus.InProgress)
+        {
+            TempData["ErrorMessage"] = $"Only complaints in 'VerifiedAssigned' or 'InProgress' status can be transferred. Current status: '{complaint.Status}'.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var viewModel = new TransferComplaintViewModel
+        {
+            ComplaintId = complaint.Id,
+            PublicComplaintId = complaint.PublicComplaintId,
+            ComplaintTitle = complaint.Title,
+            CategoryName = complaint.CategoryName,
+            ApproximateArea = complaint.ApproximateArea,
+            CurrentStatus = complaint.Status,
+            CurrentDepartmentId = departmentId,
+            CurrentDepartmentName = complaint.AssignedDepartmentName ?? User.FindFirstValue("DepartmentName") ?? "Current Department",
+            AvailableDepartments = await GetDestinationDepartmentSelectListAsync(departmentId)
+        };
+
+        return View(viewModel);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Transfer(TransferComplaintViewModel model)
+    {
+        var departmentId = User.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            TempData["ErrorMessage"] = "Unauthorized: No department assignment found for your staff account.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return await RebuildTransferViewAsync(model, departmentId);
+        }
+
+        var input = new TransferComplaintInput(
+            model.ComplaintId,
+            model.DestinationDepartmentId,
+            model.TransferReason,
+            model.InternalHandoffNotes
+        );
+
+        var result = await _workflowService.TransferComplaintAsync(input, User);
+
+        if (!result.Success)
+        {
+            var ownedComplaint = await FindOwnedComplaintSafelyAsync(model.ComplaintId, departmentId);
+            if (ownedComplaint == null)
+            {
+                TempData["ErrorMessage"] = result.ErrorMessage ?? "Transfer failed: Complaint is no longer assigned to your department.";
+                return RedirectToAction(nameof(Queue));
+            }
+
+            ModelState.AddModelError(string.Empty, result.ErrorMessage ?? "Failed to transfer complaint.");
+            return await RebuildTransferViewAsync(model, departmentId, ownedComplaint);
+        }
+
+        TempData["SuccessMessage"] =
+            $"Complaint {result.Value!.PublicComplaintId} successfully transferred to {result.Value.AssignedDepartmentName}.";
+        return RedirectToAction(nameof(Queue));
+    }
+
+    private async Task<Complaint?> FindOwnedComplaintSafelyAsync(string id, string departmentId)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return null;
+        }
+
+        // Route hardening: Primary query by PublicComplaintId
+        var complaint = await _context.Complaints
+            .Find(c => c.PublicComplaintId == id && c.AssignedDepartmentId == departmentId)
+            .FirstOrDefaultAsync();
+
+        // Fallback: Query by internal ObjectId only if valid 24-char hex
+        if (complaint == null && ObjectId.TryParse(id, out _))
+        {
+            complaint = await _context.Complaints
+                .Find(c => c.Id == id && c.AssignedDepartmentId == departmentId)
+                .FirstOrDefaultAsync();
+        }
+
+        return complaint;
+    }
+
+    private async Task<List<SelectListItem>> GetDestinationDepartmentSelectListAsync(string excludedDepartmentId)
+    {
+        var departments = await _context.Departments
+            .Find(d => d.IsActive && d.Id != excludedDepartmentId)
+            .SortBy(d => d.Name)
+            .ToListAsync();
+
+        return departments.Select(d => new SelectListItem
+        {
+            Value = d.Id,
+            Text = $"{d.Name} ({d.Code})"
+        }).ToList();
+    }
+
+    private async Task<IActionResult> RebuildTransferViewAsync(
+        TransferComplaintViewModel model,
+        string departmentId,
+        Complaint? preloadedComplaint = null)
+    {
+        var complaint = preloadedComplaint ?? await FindOwnedComplaintSafelyAsync(model.ComplaintId, departmentId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to transfer it.";
+            return RedirectToAction(nameof(Queue));
+        }
+
+        model.ComplaintId = complaint.Id;
+        model.PublicComplaintId = complaint.PublicComplaintId;
+        model.ComplaintTitle = complaint.Title;
+        model.CategoryName = complaint.CategoryName;
+        model.ApproximateArea = complaint.ApproximateArea;
+        model.CurrentStatus = complaint.Status;
+        model.CurrentDepartmentId = departmentId;
+        model.CurrentDepartmentName = complaint.AssignedDepartmentName ?? User.FindFirstValue("DepartmentName") ?? "Current Department";
+        model.AvailableDepartments = await GetDestinationDepartmentSelectListAsync(departmentId);
+
+        return View("Transfer", model);
+    }
+
+    private async Task<IActionResult> BuildDetailViewWithErrorsAsync(string complaintId, AddProgressUpdateViewModel progressModel)
+    {
+        var departmentId = User.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            TempData["ErrorMessage"] = "Unauthorized: No department assignment found for your staff account.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        var complaint = await FindOwnedComplaintSafelyAsync(complaintId, departmentId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to view it.";
+            return RedirectToAction(nameof(Queue));
+        }
+
+        var timeline = await _context.ComplaintActions
+            .Find(a => a.ComplaintId == complaint.Id)
+            .SortBy(a => a.TimestampUtc)
+            .ToListAsync();
+
+        var viewModel = new DepartmentComplaintDetailViewModel
+        {
+            Complaint = complaint,
+            Timeline = timeline,
+            ProgressModel = progressModel
+        };
+
+        return View("Details", viewModel);
+    }
+}

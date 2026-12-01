@@ -15,6 +15,8 @@ builder.Services.Configure<MongoDbSettings>(
 builder.Services.AddSingleton<GlassDeskDbContext>();
 builder.Services.AddSingleton<IPasswordService, PasswordService>();
 builder.Services.AddScoped<DatabaseSeeder>();
+builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.INotificationService,
+                           GlassDesk.Web.Services.Implementations.NotificationService>();
 builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IComplaintWorkflowService,
                            GlassDesk.Web.Services.Implementations.ComplaintWorkflowService>();
 

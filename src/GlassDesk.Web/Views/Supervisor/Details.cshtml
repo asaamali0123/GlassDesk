@@ -1,0 +1,135 @@
+﻿@model GlassDesk.Web.Models.ViewModels.SupervisorComplaintAuditViewModel
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = $"Audit Details - {Model.Complaint.PublicComplaintId}";
+}
+
+<div style="max-width: 900px; margin: 1.5rem auto;">
+    <div style="margin-bottom: 1rem;">
+        <a asp-action="Transfers" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
+            &larr; Back to Transfer Oversight
+        </a>
+    </div>
+
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <span class="role-badge" style="margin-bottom: 0.4rem; display: inline-block;">Read-Only Supervisory Audit</span>
+                <div style="font-family: monospace; font-size: 1rem; color: var(--brand-primary); font-weight: 700;">
+                    @Model.Complaint.PublicComplaintId
+                </div>
+                <h2 style="margin: 0.25rem 0 0.5rem 0;">@Model.Complaint.Title</h2>
+                <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                    Category: <strong style="color: var(--text-primary);">@Model.Complaint.CategoryName</strong> &bull;
+                    Locality: <strong style="color: var(--text-primary);">@Model.Complaint.ApproximateArea</strong> &bull;
+                    Submitted: @Model.Complaint.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                </div>
+            </div>
+
+            <div style="text-align: right;">
+                <div style="margin-bottom: 0.5rem;">
+                    @switch (Model.Complaint.Status)
+                    {
+                        case ComplaintStatus.VerifiedAssigned:
+                            <span class="badge badge-assigned">Verified &amp; Assigned</span>
+                            break;
+                        case ComplaintStatus.Transferred:
+                            <span class="badge badge-transferred">Transferred (Awaiting Ack)</span>
+                            break;
+                        case ComplaintStatus.InProgress:
+                            <span class="badge badge-verification">In Progress</span>
+                            break;
+                        case ComplaintStatus.ResolvedCitizenConfirmed:
+                            <span class="badge badge-resolved">Resolved</span>
+                            break;
+                        default:
+                            <span class="badge badge-submitted">@Model.Complaint.Status</span>
+                            break;
+                    }
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">
+                    Current Dept: <strong style="color: var(--text-primary);">@(Model.Complaint.AssignedDepartmentName ?? "Unassigned")</strong>
+                </div>
+                @if (Model.Complaint.TransferCount > 0)
+                {
+                    <div style="font-size: 0.78rem; color: var(--status-transferred-text); margin-top: 0.2rem;">
+                        Previous Dept: @(Model.Complaint.PreviousDepartmentName ?? "N/A") &bull; Transfers: @Model.Complaint.TransferCount
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+            <h4 style="margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Description</h4>
+            <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0;">@Model.Complaint.Description</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-bottom: 1rem; font-size: 1.15rem;">Complete Immutable Action History</h3>
+
+        @if (!Model.Timeline.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem;">No action history recorded.</p>
+        }
+        else
+        {
+            <div style="position: relative; padding-left: 1.5rem; border-left: 2px solid var(--border-subtle); margin-left: 0.75rem;">
+                @foreach (var action in Model.Timeline)
+                {
+                    <div style="position: relative; margin-bottom: 1.5rem;">
+                        <div style="position: absolute; left: -1.95rem; top: 0.15rem; width: 12px; height: 12px; border-radius: 50%; background-color: var(--brand-primary); border: 2px solid var(--bg-surface);"></div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem;">
+                            <div style="font-weight: 600; color: var(--text-primary); font-size: 0.95rem;">
+                                @action.ActionType
+                                <span class="role-badge" style="margin-left: 0.4rem; font-size: 0.65rem;">@action.ActorRole</span>
+                                @if (!string.IsNullOrEmpty(action.ActorName))
+                                {
+                                    <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: normal; margin-left: 0.35rem;">
+                                        (@action.ActorName)
+                                    </span>
+                                }
+                            </div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">
+                                @action.TimestampUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm:ss")
+                            </div>
+                        </div>
+
+                        <div style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 0.25rem;">
+                            @action.PublicSummary
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(action.FromDepartmentName) && !string.IsNullOrEmpty(action.ToDepartmentName))
+                        {
+                            <div style="font-size: 0.78rem; color: var(--status-transferred-text); margin-top: 0.2rem;">
+                                Routing: @action.FromDepartmentName &rarr; @action.ToDepartmentName
+                                @if (action.PreviousAcknowledgedAtUtc.HasValue)
+                                {
+                                    <span style="color: var(--text-muted); margin-left: 0.5rem;">
+                                        (Prior Ack: @action.PreviousAcknowledgedAtUtc.Value.ToLocalTime().ToString("MMM dd, HH:mm"))
+                                    </span>
+                                }
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(action.Reason) && action.Reason != action.PublicSummary)
+                        {
+                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem; font-style: italic;">
+                                Reason / Note: "@action.Reason"
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(action.InternalNotes))
+                        {
+                            <div style="margin-top: 0.4rem; padding: 0.4rem 0.75rem; background: rgba(245, 158, 11, 0.08); border-left: 3px solid #f59e0b; border-radius: var(--radius-sm); font-size: 0.8rem;">
+                                <strong style="color: #fbbf24;">🔒 Staff Internal Note:</strong>
+                                <span style="color: var(--text-primary); margin-left: 0.35rem;">@action.InternalNotes</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>

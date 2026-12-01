@@ -1,0 +1,111 @@
+﻿@model List<GlassDesk.Web.Domain.Entities.Notification>
+@using System.Security.Claims
+@{
+    ViewData["Title"] = "In-App Notifications";
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+    int unreadCount = ViewBag.UnreadCount is int count ? count : 0;
+    bool isDepartmentOfficer = User.IsInRole("DepartmentOfficer");
+    bool isCitizen = User.IsInRole("Citizen");
+}
+
+<div style="max-width: 900px; margin: 1.5rem auto;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <h2>In-App Notifications</h2>
+            <p style="margin-bottom: 0;">
+                @if (unreadCount > 0)
+                {
+                    <span>You have <strong style="color: var(--brand-primary);">@unreadCount</strong> unread alert(s).</span>
+                }
+                else
+                {
+                    <span>All notifications are caught up.</span>
+                }
+            </p>
+        </div>
+
+        @if (unreadCount > 0)
+        {
+            <form asp-action="MarkAllRead" method="post" style="margin: 0;">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-secondary" style="padding: 0.45rem 1rem; font-size: 0.85rem;">
+                    ✓ Mark All as Read
+                </button>
+            </form>
+        }
+    </div>
+
+    @if (!Model.Any())
+    {
+        <div class="card" style="text-align: center; padding: 3.5rem 1.5rem;">
+            <div style="font-size: 2.75rem; margin-bottom: 0.75rem;">🔔</div>
+            <h3>No Notifications Yet</h3>
+            <p style="max-width: 440px; margin: 0 auto; color: var(--text-muted);">
+                When a complaint is transferred to your department or rerouted, notifications will appear here.
+            </p>
+        </div>
+    }
+    else
+    {
+        <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+            @foreach (var n in Model)
+            {
+                bool isRead = n.IsRead || (!string.IsNullOrEmpty(currentUserId) && n.ReadByUserIds.Contains(currentUserId));
+                <div class="card" style="padding: 1.15rem 1.25rem; border-left: 4px solid @(isRead ? "var(--border-subtle)" : "var(--brand-primary)"); opacity: @(isRead ? "0.82" : "1");">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+                        <div style="flex: 1; min-width: 240px;">
+                            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; flex-wrap: wrap;">
+                                @if (!isRead)
+                                {
+                                    <span class="badge badge-assigned">Unread</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-submitted">Read</span>
+                                }
+                                <strong style="color: var(--text-primary); font-size: 0.95rem;">@n.Title</strong>
+                            </div>
+
+                            <p style="margin-bottom: 0.4rem; font-size: 0.9rem; color: var(--text-secondary);">
+                                @n.Message
+                            </p>
+
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">
+                                Received: @n.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                            </div>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                            @if (!string.IsNullOrEmpty(n.PublicComplaintId))
+                            {
+                                @if (isDepartmentOfficer)
+                                {
+                                    <a asp-controller="Department" asp-action="Details" asp-route-id="@n.PublicComplaintId" class="btn btn-primary" style="padding: 0.35rem 0.8rem; font-size: 0.8rem;">
+                                        View Task &rarr;
+                                    </a>
+                                }
+                                else if (isCitizen)
+                                {
+                                    <a asp-controller="Citizen" asp-action="Details" asp-route-id="@n.PublicComplaintId" class="btn btn-primary" style="padding: 0.35rem 0.8rem; font-size: 0.8rem;">
+                                        Track Complaint &rarr;
+                                    </a>
+                                }
+                            }
+
+                            @if (!isRead)
+                            {
+                                <form asp-action="MarkRead" method="post" style="margin: 0;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@n.Id" />
+                                    <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.8rem;">
+                                        Mark Read
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>

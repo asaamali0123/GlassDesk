@@ -42,13 +42,35 @@
                         case ComplaintStatus.VerifiedAssigned:
                             <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Verified & Assigned</span>
                             break;
+                        case ComplaintStatus.Transferred:
+                            <span class="badge badge-transferred" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Transferred</span>
+                            break;
+                        case ComplaintStatus.InProgress:
+                            <span class="badge badge-verification" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">In Progress</span>
+                            break;
+                        case ComplaintStatus.ResolvedCitizenConfirmed:
+                            <span class="badge badge-resolved" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Resolved</span>
+                            break;
                         default:
                             <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">@Model.Status</span>
                             break;
                     }
-                    <div style="font-size: 0.8rem; color: var(--text-muted);">
-                        Assigned: <strong style="color: var(--text-primary);">@(string.IsNullOrEmpty(Model.AssignedDepartmentName) ? "Pending Verification" : Model.AssignedDepartmentName)</strong>
-                    </div>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">
+                    Assigned: <strong style="color: var(--text-primary);">@(string.IsNullOrEmpty(Model.AssignedDepartmentName) ? "Pending Verification" : Model.AssignedDepartmentName)</strong>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Status == ComplaintStatus.Transferred && !string.IsNullOrEmpty(Model.AssignedDepartmentName))
+        {
+            <div class="card" style="margin-top: 1.25rem; background-color: var(--bg-surface-elevated); border-left: 3px solid var(--status-transferred-text); padding: 0.75rem 1rem; font-size: 0.85rem;">
+                <strong style="color: var(--status-transferred-text);">Department Reroute Update:</strong>
+                <span style="color: var(--text-secondary); margin-left: 0.35rem;">
+                    Your complaint has been transferred to <strong>@Model.AssignedDepartmentName</strong> and is awaiting their formal acknowledgment.
+                </span>
+            </div>
+        }
 
         <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border-subtle);">
             <h4 style="margin-bottom: 0.5rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Description of Issue</h4>

@@ -13,12 +13,17 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
 {
     private readonly GlassDeskDbContext _context;
     private readonly ILogger<ComplaintWorkflowService> _logger;
+    private readonly INotificationService? _notificationService;
     private const int MaxPublicIdGenerationAttempts = 5;
 
-    public ComplaintWorkflowService(GlassDeskDbContext context, ILogger<ComplaintWorkflowService> logger)
+    public ComplaintWorkflowService(
+        GlassDeskDbContext context,
+        ILogger<ComplaintWorkflowService> logger,
+        INotificationService? notificationService = null)
     {
         _context = context;
         _logger = logger;
+        _notificationService = notificationService;
     }
 
     public async Task<WorkflowResult<Complaint>> SubmitComplaintAsync(SubmitComplaintInput input, ClaimsPrincipal citizenUser)
@@ -253,5 +258,461 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             complaint.PublicComplaintId, verifierName, department.Name);
 
         return WorkflowResult<Complaint>.Ok(complaint);
+    }
+
+    public async Task<WorkflowResult<Complaint>> AcknowledgeComplaintAsync(AcknowledgeComplaintInput input, ClaimsPrincipal officerUser)
+    {
+        // 1. Role validation
+        if (!officerUser.IsInRole(UserRole.DepartmentOfficer.ToString()))
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: Only Department Officers are permitted to acknowledge department complaints.");
+        }
+
+        var officerDeptId = officerUser.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(officerDeptId))
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: Officer is not assigned to any department.");
+        }
+
+        if (string.IsNullOrWhiteSpace(input.ComplaintId))
+        {
+            return WorkflowResult<Complaint>.Fail("Complaint identifier is required.");
+        }
+
+        // 2. Safe complaint retrieval (PublicComplaintId first, ObjectId fallback)
+        Complaint? complaint = await FindComplaintSafelyAsync(input.ComplaintId);
+        if (complaint == null)
+        {
+            return WorkflowResult<Complaint>.Fail("Complaint was not found.");
+        }
+
+        // 3. Department ownership enforcement
+        if (complaint.AssignedDepartmentId != officerDeptId)
+        {
+            _logger.LogWarning("Cross-department acknowledgment rejected: Officer from dept {OfficerDept} attempted to acknowledge complaint {PublicId} assigned to {AssignedDept}.",
+                officerDeptId, complaint.PublicComplaintId, complaint.AssignedDepartmentId);
+            return WorkflowResult<Complaint>.Fail("Unauthorized: This complaint is assigned to another department.");
+        }
+
+        // 4. State transition rules (VerifiedAssigned or Transferred -> InProgress)
+        if (complaint.Status == ComplaintStatus.InProgress)
+        {
+            _logger.LogWarning("Repeated acknowledgment rejected: Complaint {PublicId} is already InProgress.", complaint.PublicComplaintId);
+            return WorkflowResult<Complaint>.Fail($"Complaint {complaint.PublicComplaintId} has already been acknowledged and is currently InProgress.");
+        }
+
+        if (complaint.Status != ComplaintStatus.VerifiedAssigned && complaint.Status != ComplaintStatus.Transferred)
+        {
+            _logger.LogWarning("Invalid acknowledgment transition: Complaint {PublicId} is in status {Status}, not VerifiedAssigned or Transferred.",
+                complaint.PublicComplaintId, complaint.Status);
+            return WorkflowResult<Complaint>.Fail($"Invalid workflow action: Only complaints in 'VerifiedAssigned' status can be acknowledged (or 'Transferred' for rerouted complaints). Current status: '{complaint.Status}'.");
+        }
+
+        // 5. Snapshot previous state for compensating rollback
+        var previousStatus = complaint.Status;
+        var previousAcknowledgedAt = complaint.AcknowledgedAtUtc;
+        var previousUpdatedAt = complaint.UpdatedAtUtc;
+        var now = DateTime.UtcNow;
+
+        // 6. Update Complaint with atomic ownership + status CAS protection (GD-PERF-01)
+        var update = Builders<Complaint>.Update
+            .Set(c => c.Status, ComplaintStatus.InProgress)
+            .Set(c => c.AcknowledgedAtUtc, now)
+            .Set(c => c.UpdatedAtUtc, now);
+
+        var updateResult = await _context.Complaints.UpdateOneAsync(
+            c => c.Id == complaint.Id
+                 && c.AssignedDepartmentId == officerDeptId
+                 && (c.Status == ComplaintStatus.VerifiedAssigned || c.Status == ComplaintStatus.Transferred),
+            update
+        );
+
+        if (updateResult.ModifiedCount == 0)
+        {
+            _logger.LogWarning("Atomic acknowledgment failed: Complaint {PublicId} status or department changed concurrently.",
+                complaint.PublicComplaintId);
+            return WorkflowResult<Complaint>.Fail("Acknowledgment failed: Complaint status has changed or was modified concurrently.");
+        }
+
+        // 7. Insert Timeline Action with private notes protection (GD-SEC-01)
+        var officerId = officerUser.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var officerName = officerUser.Identity?.Name ?? "Department Officer";
+        var safePublicMessage = previousStatus == ComplaintStatus.Transferred
+            ? $"Transferred complaint acknowledged by {complaint.AssignedDepartmentName ?? "department"}. Investigation and operational work initiated."
+            : $"Complaint acknowledged by {complaint.AssignedDepartmentName ?? "department"}. Investigation and operational work initiated.";
+
+        var action = new ComplaintAction
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            ComplaintId = complaint.Id,
+            PublicComplaintId = complaint.PublicComplaintId,
+            ActionType = "Department Acknowledgment",
+            ActorId = officerId,
+            ActorName = officerName,
+            ActorRole = UserRole.DepartmentOfficer,
+            FromStatus = previousStatus,
+            ToStatus = ComplaintStatus.InProgress,
+            Reason = safePublicMessage,
+            PublicSummary = safePublicMessage,
+            InternalNotes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(),
+            TimestampUtc = now
+        };
+
+        try
+        {
+            await _context.ComplaintActions.InsertOneAsync(action);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to insert timeline action for {PublicId} acknowledgment. Rolling back complaint state.", complaint.PublicComplaintId);
+            var rollback = Builders<Complaint>.Update
+                .Set(c => c.Status, previousStatus)
+                .Set(c => c.AcknowledgedAtUtc, previousAcknowledgedAt)
+                .Set(c => c.UpdatedAtUtc, previousUpdatedAt);
+
+            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the action history. Acknowledgment was rolled back.");
+        }
+
+        complaint.Status = ComplaintStatus.InProgress;
+        complaint.AcknowledgedAtUtc = now;
+        complaint.UpdatedAtUtc = now;
+
+        _logger.LogInformation("Complaint {PublicId} successfully acknowledged from {FromStatus} by Officer {Officer} ({Dept})",
+            complaint.PublicComplaintId, previousStatus, officerName, officerDeptId);
+
+        return WorkflowResult<Complaint>.Ok(complaint);
+    }
+
+    public async Task<WorkflowResult<Complaint>> AddProgressUpdateAsync(AddProgressUpdateInput input, ClaimsPrincipal officerUser)
+    {
+        // 1. Role validation
+        if (!officerUser.IsInRole(UserRole.DepartmentOfficer.ToString()))
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: Only Department Officers are permitted to add progress updates.");
+        }
+
+        var officerDeptId = officerUser.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(officerDeptId))
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: Officer is not assigned to any department.");
+        }
+
+        // 2. Validation of progress update message
+        if (string.IsNullOrWhiteSpace(input.PublicSummary) || input.PublicSummary.Trim().Length < 5)
+        {
+            return WorkflowResult<Complaint>.Fail("Validation error: A meaningful public progress update of at least 5 characters is required.");
+        }
+
+        // 3. Safe complaint retrieval
+        Complaint? complaint = await FindComplaintSafelyAsync(input.ComplaintId);
+        if (complaint == null)
+        {
+            return WorkflowResult<Complaint>.Fail("Complaint was not found.");
+        }
+
+        // 4. Department ownership enforcement
+        if (complaint.AssignedDepartmentId != officerDeptId)
+        {
+            _logger.LogWarning("Cross-department progress update rejected: Officer from dept {OfficerDept} attempted to update complaint {PublicId} assigned to {AssignedDept}.",
+                officerDeptId, complaint.PublicComplaintId, complaint.AssignedDepartmentId);
+            return WorkflowResult<Complaint>.Fail("Unauthorized: This complaint is assigned to another department.");
+        }
+
+        // 5. State guard: must be InProgress
+        if (complaint.Status != ComplaintStatus.InProgress)
+        {
+            _logger.LogWarning("Invalid progress update transition: Complaint {PublicId} is in status {Status}, not InProgress.",
+                complaint.PublicComplaintId, complaint.Status);
+            return WorkflowResult<Complaint>.Fail($"Invalid workflow action: Progress updates can only be added to complaints currently 'InProgress'. Current status: '{complaint.Status}'.");
+        }
+
+        // 6. Update Complaint timestamp (Status remains InProgress!)
+        var now = DateTime.UtcNow;
+        var previousUpdatedAt = complaint.UpdatedAtUtc;
+
+        await _context.Complaints.UpdateOneAsync(
+            c => c.Id == complaint.Id,
+            Builders<Complaint>.Update.Set(c => c.UpdatedAtUtc, now)
+        );
+
+        // 7. Insert Timeline Action
+        var officerId = officerUser.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var officerName = officerUser.Identity?.Name ?? "Department Officer";
+
+        var action = new ComplaintAction
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            ComplaintId = complaint.Id,
+            PublicComplaintId = complaint.PublicComplaintId,
+            ActionType = "Progress Update",
+            ActorId = officerId,
+            ActorName = officerName,
+            ActorRole = UserRole.DepartmentOfficer,
+            FromStatus = ComplaintStatus.InProgress,
+            ToStatus = ComplaintStatus.InProgress,
+            Reason = input.PublicSummary.Trim(),
+            PublicSummary = input.PublicSummary.Trim(),
+            InternalNotes = string.IsNullOrWhiteSpace(input.InternalNotes) ? null : input.InternalNotes.Trim(),
+            TimestampUtc = now
+        };
+
+        try
+        {
+            await _context.ComplaintActions.InsertOneAsync(action);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to insert progress update timeline action for {PublicId}. Rolling back UpdatedAtUtc.", complaint.PublicComplaintId);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id,
+                Builders<Complaint>.Update.Set(c => c.UpdatedAtUtc, previousUpdatedAt)
+            );
+            return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the progress update. Update was rolled back.");
+        }
+
+        complaint.UpdatedAtUtc = now;
+        _logger.LogInformation("Progress update added to complaint {PublicId} by Officer {Officer}", complaint.PublicComplaintId, officerName);
+        return WorkflowResult<Complaint>.Ok(complaint);
+    }
+
+    public async Task<WorkflowResult<Complaint>> TransferComplaintAsync(TransferComplaintInput input, ClaimsPrincipal officerUser)
+    {
+        // 1. Role validation (Only DepartmentOfficer may initiate routine transfers)
+        if (!officerUser.IsInRole(UserRole.DepartmentOfficer.ToString()))
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: Only Department Officers are permitted to transfer assigned complaints.");
+        }
+
+        var officerDeptId = officerUser.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(officerDeptId))
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: Officer is not assigned to any department.");
+        }
+
+        if (string.IsNullOrWhiteSpace(input.ComplaintId))
+        {
+            return WorkflowResult<Complaint>.Fail("Complaint identifier is required.");
+        }
+
+        // 2. Mandatory transfer reason validation
+        var trimmedReason = input.TransferReason?.Trim() ?? string.Empty;
+        if (trimmedReason.Length < 10)
+        {
+            return WorkflowResult<Complaint>.Fail("Validation error: A mandatory transfer justification reason of at least 10 characters is required.");
+        }
+        if (trimmedReason.Length > 1000)
+        {
+            return WorkflowResult<Complaint>.Fail("Validation error: Transfer justification reason cannot exceed 1000 characters.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.InternalHandoffNotes) && input.InternalHandoffNotes.Trim().Length > 2000)
+        {
+            return WorkflowResult<Complaint>.Fail("Validation error: Internal handoff notes cannot exceed 2000 characters.");
+        }
+
+        // 3. Safe complaint retrieval (PublicComplaintId first, ObjectId fallback)
+        Complaint? complaint = await FindComplaintSafelyAsync(input.ComplaintId);
+        if (complaint == null)
+        {
+            return WorkflowResult<Complaint>.Fail("Complaint was not found.");
+        }
+
+        // 4. Department ownership enforcement
+        if (complaint.AssignedDepartmentId != officerDeptId)
+        {
+            _logger.LogWarning(
+                "Cross-department transfer rejected: Officer from dept {OfficerDept} attempted to transfer complaint {PublicId} assigned to {AssignedDept}.",
+                officerDeptId, complaint.PublicComplaintId, complaint.AssignedDepartmentId);
+            return WorkflowResult<Complaint>.Fail("Unauthorized: This complaint is assigned to another department.");
+        }
+
+        // 5. State machine guard (VerifiedAssigned or InProgress only; Transferred must be acknowledged first)
+        if (complaint.Status == ComplaintStatus.Transferred)
+        {
+            _logger.LogWarning(
+                "Repeated transfer rejected before acknowledgment: Complaint {PublicId} is currently Transferred.",
+                complaint.PublicComplaintId);
+            return WorkflowResult<Complaint>.Fail(
+                $"Invalid workflow action: Complaint {complaint.PublicComplaintId} is currently in 'Transferred' status and must be acknowledged by the destination department before another transfer can occur.");
+        }
+
+        if (complaint.Status != ComplaintStatus.VerifiedAssigned && complaint.Status != ComplaintStatus.InProgress)
+        {
+            _logger.LogWarning(
+                "Invalid transfer transition rejected: Complaint {PublicId} is in status {Status}.",
+                complaint.PublicComplaintId, complaint.Status);
+            return WorkflowResult<Complaint>.Fail(
+                $"Invalid workflow action: Only complaints in 'VerifiedAssigned' or 'InProgress' status can be transferred. Current status: '{complaint.Status}'.");
+        }
+
+        // 6. Destination department validation
+        if (string.IsNullOrWhiteSpace(input.DestinationDepartmentId) || !ObjectId.TryParse(input.DestinationDepartmentId, out _))
+        {
+            return WorkflowResult<Complaint>.Fail("Selected destination department is invalid or currently inactive.");
+        }
+
+        var targetDepartment = await _context.Departments
+            .Find(d => d.Id == input.DestinationDepartmentId && d.IsActive)
+            .FirstOrDefaultAsync();
+
+        if (targetDepartment == null)
+        {
+            return WorkflowResult<Complaint>.Fail("Selected destination department is invalid or currently inactive.");
+        }
+
+        if (targetDepartment.Id == complaint.AssignedDepartmentId)
+        {
+            return WorkflowResult<Complaint>.Fail("Invalid transfer: Destination department cannot be the same as the currently assigned department.");
+        }
+
+        // 7. Snapshot previous state for compensating rollback and audit continuity
+        var previousStatus = complaint.Status;
+        var previousAssignedDeptId = complaint.AssignedDepartmentId;
+        var previousAssignedDeptName = complaint.AssignedDepartmentName;
+        var previousPrevDeptId = complaint.PreviousDepartmentId;
+        var previousPrevDeptName = complaint.PreviousDepartmentName;
+        var previousTransferCount = complaint.TransferCount;
+        var previousTransferredAt = complaint.TransferredAtUtc;
+        var previousAcknowledgedAt = complaint.AcknowledgedAtUtc;
+        var previousUpdatedAt = complaint.UpdatedAtUtc;
+        var now = DateTime.UtcNow;
+
+        // 8. Atomic compare-and-swap update on Complaint
+        var update = Builders<Complaint>.Update
+            .Set(c => c.Status, ComplaintStatus.Transferred)
+            .Set(c => c.AssignedDepartmentId, targetDepartment.Id)
+            .Set(c => c.AssignedDepartmentName, targetDepartment.Name)
+            .Set(c => c.PreviousDepartmentId, previousAssignedDeptId)
+            .Set(c => c.PreviousDepartmentName, previousAssignedDeptName)
+            .Set(c => c.TransferCount, previousTransferCount + 1)
+            .Set(c => c.TransferredAtUtc, now)
+            .Set(c => c.AcknowledgedAtUtc, (DateTime?)null)
+            .Set(c => c.UpdatedAtUtc, now);
+
+        var updateResult = await _context.Complaints.UpdateOneAsync(
+            c => c.Id == complaint.Id
+                 && c.AssignedDepartmentId == officerDeptId
+                 && (c.Status == ComplaintStatus.VerifiedAssigned || c.Status == ComplaintStatus.InProgress),
+            update
+        );
+
+        if (updateResult.ModifiedCount == 0)
+        {
+            _logger.LogWarning(
+                "Atomic transfer failed: Complaint {PublicId} status or department ownership changed concurrently.",
+                complaint.PublicComplaintId);
+            return WorkflowResult<Complaint>.Fail("Transfer failed: Complaint status or department assignment has changed concurrently.");
+        }
+
+        // 9. Insert immutable ComplaintAction history record
+        var officerId = officerUser.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var officerName = officerUser.Identity?.Name ?? "Department Officer";
+        var sourceDeptDisplay = previousAssignedDeptName ?? "Previous Department";
+        var publicSummary = $"Complaint transferred from {sourceDeptDisplay} to {targetDepartment.Name}.";
+
+        var action = new ComplaintAction
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            ComplaintId = complaint.Id,
+            PublicComplaintId = complaint.PublicComplaintId,
+            ActionType = "Department Transfer",
+            ActorId = officerId,
+            ActorName = officerName,
+            ActorRole = UserRole.DepartmentOfficer,
+            FromStatus = previousStatus,
+            ToStatus = ComplaintStatus.Transferred,
+            Reason = trimmedReason,
+            PublicSummary = publicSummary,
+            InternalNotes = string.IsNullOrWhiteSpace(input.InternalHandoffNotes) ? null : input.InternalHandoffNotes.Trim(),
+            FromDepartmentId = previousAssignedDeptId,
+            FromDepartmentName = previousAssignedDeptName,
+            ToDepartmentId = targetDepartment.Id,
+            ToDepartmentName = targetDepartment.Name,
+            PreviousAcknowledgedAtUtc = previousAcknowledgedAt,
+            TimestampUtc = now
+        };
+
+        try
+        {
+            await _context.ComplaintActions.InsertOneAsync(action);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Failed to insert timeline action for {PublicId} transfer. Rolling back complaint state.",
+                complaint.PublicComplaintId);
+
+            var rollback = Builders<Complaint>.Update
+                .Set(c => c.Status, previousStatus)
+                .Set(c => c.AssignedDepartmentId, previousAssignedDeptId)
+                .Set(c => c.AssignedDepartmentName, previousAssignedDeptName)
+                .Set(c => c.PreviousDepartmentId, previousPrevDeptId)
+                .Set(c => c.PreviousDepartmentName, previousPrevDeptName)
+                .Set(c => c.TransferCount, previousTransferCount)
+                .Set(c => c.TransferredAtUtc, previousTransferredAt)
+                .Set(c => c.AcknowledgedAtUtc, previousAcknowledgedAt)
+                .Set(c => c.UpdatedAtUtc, previousUpdatedAt);
+
+            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the transfer history. Transfer was rolled back.");
+        }
+
+        // 10. Sync in-memory entity
+        complaint.Status = ComplaintStatus.Transferred;
+        complaint.AssignedDepartmentId = targetDepartment.Id;
+        complaint.AssignedDepartmentName = targetDepartment.Name;
+        complaint.PreviousDepartmentId = previousAssignedDeptId;
+        complaint.PreviousDepartmentName = previousAssignedDeptName;
+        complaint.TransferCount = previousTransferCount + 1;
+        complaint.TransferredAtUtc = now;
+        complaint.AcknowledgedAtUtc = null;
+        complaint.UpdatedAtUtc = now;
+
+        // 11. Dispatch persistent in-app notifications (non-blocking auxiliary write)
+        if (_notificationService != null)
+        {
+            try
+            {
+                await _notificationService.CreateTransferNotificationsAsync(
+                    complaint,
+                    sourceDeptDisplay,
+                    targetDepartment.Id,
+                    targetDepartment.Name);
+            }
+            catch (Exception notifEx)
+            {
+                _logger.LogError(notifEx,
+                    "Transfer succeeded for {PublicId}, but creating in-app notifications failed.",
+                    complaint.PublicComplaintId);
+            }
+        }
+
+        _logger.LogInformation(
+            "Complaint {PublicId} transferred by Officer {Officer} from {FromDept} to {ToDept} (Transfer #{Count}).",
+            complaint.PublicComplaintId, officerName, sourceDeptDisplay, targetDepartment.Name, complaint.TransferCount);
+
+        return WorkflowResult<Complaint>.Ok(complaint);
+    }
+
+    private async Task<Complaint?> FindComplaintSafelyAsync(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return null;
+        }
+
+        var complaint = await _context.Complaints
+            .Find(c => c.PublicComplaintId == id)
+            .FirstOrDefaultAsync();
+
+        if (complaint == null && ObjectId.TryParse(id, out _))
+        {
+            complaint = await _context.Complaints
+                .Find(c => c.Id == id)
+                .FirstOrDefaultAsync();
+        }
+
+        return complaint;
     }
 }

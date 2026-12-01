@@ -103,12 +103,35 @@ public class CitizenController : Controller
             return RedirectToAction(nameof(MyComplaints));
         }
 
-        var actions = await _context.ComplaintActions
+        var rawActions = await _context.ComplaintActions
             .Find(a => a.ComplaintId == complaint.Id)
             .SortBy(a => a.TimestampUtc)
             .ToListAsync();
 
-        ViewBag.Timeline = actions;
+        // Citizen privacy defense-in-depth: strip InternalNotes and staff personal names
+        var publicTimeline = rawActions.Select(a => new ComplaintAction
+        {
+            Id = a.Id,
+            ComplaintId = a.ComplaintId,
+            PublicComplaintId = a.PublicComplaintId,
+            ActionType = a.ActionType,
+            ActorId = string.Empty,
+            ActorName = string.Empty,
+            ActorRole = a.ActorRole,
+            FromStatus = a.FromStatus,
+            ToStatus = a.ToStatus,
+            Reason = a.Reason,
+            PublicSummary = a.PublicSummary,
+            InternalNotes = null,
+            FromDepartmentId = a.FromDepartmentId,
+            FromDepartmentName = a.FromDepartmentName,
+            ToDepartmentId = a.ToDepartmentId,
+            ToDepartmentName = a.ToDepartmentName,
+            PreviousAcknowledgedAtUtc = null,
+            TimestampUtc = a.TimestampUtc
+        }).ToList();
+
+        ViewBag.Timeline = publicTimeline;
         return View(complaint);
     }
 
