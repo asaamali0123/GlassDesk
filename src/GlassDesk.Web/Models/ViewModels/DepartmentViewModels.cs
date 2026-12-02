@@ -25,6 +25,10 @@ public class DepartmentComplaintDetailViewModel
     public List<ComplaintAction> Timeline { get; set; } = new();
     public AddProgressUpdateViewModel ProgressModel { get; set; } = new();
     public string? AcknowledgeNotes { get; set; }
+
+    public List<EvidenceItemViewModel> EvidenceItems { get; set; } = new();
+    public DepartmentEvidenceUploadViewModel EvidenceUploadModel { get; set; } = new();
+    public bool HasValidResolutionEvidence { get; set; }
 }
 
 public class AddProgressUpdateViewModel

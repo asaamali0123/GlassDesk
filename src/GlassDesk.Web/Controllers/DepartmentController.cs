@@ -18,15 +18,18 @@ public class DepartmentController : Controller
     private readonly GlassDeskDbContext _context;
     private readonly IComplaintWorkflowService _workflowService;
     private readonly ILogger<DepartmentController> _logger;
+    private readonly IEvidenceService? _evidenceService;
 
     public DepartmentController(
         GlassDeskDbContext context,
         IComplaintWorkflowService workflowService,
-        ILogger<DepartmentController> logger)
+        ILogger<DepartmentController> logger,
+        IEvidenceService? evidenceService = null)
     {
         _context = context;
         _workflowService = workflowService;
         _logger = logger;
+        _evidenceService = evidenceService;
     }
 
     [HttpGet]
@@ -100,22 +103,7 @@ public class DepartmentController : Controller
             return RedirectToAction(nameof(Queue));
         }
 
-        var timeline = await _context.ComplaintActions
-            .Find(a => a.ComplaintId == complaint.Id)
-            .SortBy(a => a.TimestampUtc)
-            .ToListAsync();
-
-        var viewModel = new DepartmentComplaintDetailViewModel
-        {
-            Complaint = complaint,
-            Timeline = timeline,
-            ProgressModel = new AddProgressUpdateViewModel
-            {
-                ComplaintId = complaint.Id,
-                PublicComplaintId = complaint.PublicComplaintId
-            }
-        };
-
+        var viewModel = await BuildDetailViewModelAsync(complaint, departmentId);
         return View(viewModel);
     }
 
@@ -156,6 +144,56 @@ public class DepartmentController : Controller
 
         TempData["SuccessMessage"] = "Progress update successfully logged on the timeline.";
         return RedirectToAction(nameof(Details), new { id = result.Value!.PublicComplaintId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UploadEvidence(DepartmentEvidenceUploadViewModel model)
+    {
+        var departmentId = User.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            TempData["ErrorMessage"] = "Unauthorized: No department assignment found for your staff account.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        var complaint = await FindOwnedComplaintSafelyAsync(model.ComplaintId, departmentId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to upload evidence.";
+            return RedirectToAction(nameof(Queue));
+        }
+
+        if (_evidenceService == null)
+        {
+            TempData["ErrorMessage"] = "Evidence storage service is currently unavailable.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var files = model.Files?.Where(f => f != null).ToList() ?? new List<Microsoft.AspNetCore.Http.IFormFile>();
+        if (files.Count == 0)
+        {
+            TempData["ErrorMessage"] = "Please select at least one evidence file (.jpg, .jpeg, .png, .webp, or .pdf).";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var uploadResult = await _evidenceService.UploadEvidenceAsync(
+            new UploadEvidenceInput(
+                complaint.Id,
+                model.EvidenceType,
+                model.IsInternal,
+                model.Caption,
+                files),
+            User);
+
+        if (!uploadResult.Success)
+        {
+            TempData["ErrorMessage"] = uploadResult.ErrorMessage ?? "Evidence upload failed.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] = $"Uploaded {uploadResult.Value!.Count} protected evidence file(s).";
+        return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
     }
 
     [HttpGet]
@@ -246,6 +284,52 @@ public class DepartmentController : Controller
         return RedirectToAction(nameof(Queue));
     }
 
+    private async Task<DepartmentComplaintDetailViewModel> BuildDetailViewModelAsync(
+        Complaint complaint,
+        string departmentId,
+        AddProgressUpdateViewModel? progressModel = null)
+    {
+        var timeline = await _context.ComplaintActions
+            .Find(a => a.ComplaintId == complaint.Id)
+            .SortBy(a => a.TimestampUtc)
+            .ToListAsync();
+
+        var evidenceItems = new List<EvidenceItemViewModel>();
+        var hasValidResolutionEvidence = false;
+
+        if (_evidenceService != null)
+        {
+            var evidenceResult = await _evidenceService.GetVisibleEvidenceForComplaintAsync(complaint.Id, User);
+            if (evidenceResult.Success && evidenceResult.Value != null)
+            {
+                evidenceItems = evidenceResult.Value
+                    .Select(e => EvidenceItemViewModel.FromEntity(e, includeStaffAttribution: true))
+                    .ToList();
+            }
+
+            var resValidation = await _evidenceService.ValidateResolutionEvidenceExistsAsync(complaint.Id, departmentId);
+            hasValidResolutionEvidence = resValidation.HasValidResolutionEvidence;
+        }
+
+        return new DepartmentComplaintDetailViewModel
+        {
+            Complaint = complaint,
+            Timeline = timeline,
+            ProgressModel = progressModel ?? new AddProgressUpdateViewModel
+            {
+                ComplaintId = complaint.Id,
+                PublicComplaintId = complaint.PublicComplaintId
+            },
+            EvidenceItems = evidenceItems,
+            EvidenceUploadModel = new DepartmentEvidenceUploadViewModel
+            {
+                ComplaintId = complaint.Id,
+                PublicComplaintId = complaint.PublicComplaintId
+            },
+            HasValidResolutionEvidence = hasValidResolutionEvidence
+        };
+    }
+
     private async Task<Complaint?> FindOwnedComplaintSafelyAsync(string id, string departmentId)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -253,12 +337,10 @@ public class DepartmentController : Controller
             return null;
         }
 
-        // Route hardening: Primary query by PublicComplaintId
         var complaint = await _context.Complaints
             .Find(c => c.PublicComplaintId == id && c.AssignedDepartmentId == departmentId)
             .FirstOrDefaultAsync();
 
-        // Fallback: Query by internal ObjectId only if valid 24-char hex
         if (complaint == null && ObjectId.TryParse(id, out _))
         {
             complaint = await _context.Complaints
@@ -324,18 +406,7 @@ public class DepartmentController : Controller
             return RedirectToAction(nameof(Queue));
         }
 
-        var timeline = await _context.ComplaintActions
-            .Find(a => a.ComplaintId == complaint.Id)
-            .SortBy(a => a.TimestampUtc)
-            .ToListAsync();
-
-        var viewModel = new DepartmentComplaintDetailViewModel
-        {
-            Complaint = complaint,
-            Timeline = timeline,
-            ProgressModel = progressModel
-        };
-
+        var viewModel = await BuildDetailViewModelAsync(complaint, departmentId, progressModel);
         return View("Details", viewModel);
     }
 }

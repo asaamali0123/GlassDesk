@@ -429,6 +429,30 @@ p {
 }
 
 /* ==========================================================================
+   EVIDENCE LIST ITEMS
+   ========================================================================== */
+
+.evidence-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.85rem 1rem;
+    background-color: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+}
+
+.evidence-item-internal {
+    border-left: 3px solid #f59e0b;
+}
+
+.evidence-item-resolution {
+    border-left: 3px solid var(--status-resolved-text);
+}
+
+/* ==========================================================================
    TABLES
    ========================================================================== */
 

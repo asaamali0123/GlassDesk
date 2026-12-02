@@ -1,10 +1,12 @@
 ﻿using GlassDesk.Web.Data;
+using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace GlassDesk.Web.Controllers;
@@ -14,11 +16,16 @@ public class VerificationController : Controller
 {
     private readonly GlassDeskDbContext _context;
     private readonly IComplaintWorkflowService _workflowService;
+    private readonly IEvidenceService? _evidenceService;
 
-    public VerificationController(GlassDeskDbContext context, IComplaintWorkflowService workflowService)
+    public VerificationController(
+        GlassDeskDbContext context,
+        IComplaintWorkflowService workflowService,
+        IEvidenceService? evidenceService = null)
     {
         _context = context;
         _workflowService = workflowService;
+        _evidenceService = evidenceService;
     }
 
     [HttpGet]
@@ -35,9 +42,7 @@ public class VerificationController : Controller
     [HttpGet]
     public async Task<IActionResult> Review(string id)
     {
-        var complaint = await _context.Complaints
-            .Find(c => c.Id == id)
-            .FirstOrDefaultAsync();
+        var complaint = await FindComplaintSafelyAsync(id);
 
         if (complaint == null)
         {
@@ -75,6 +80,7 @@ public class VerificationController : Controller
             Departments = await GetDepartmentSelectListAsync()
         };
 
+        await PopulateEvidenceViewBagAsync(complaint.Id);
         return View(model);
     }
 
@@ -85,6 +91,7 @@ public class VerificationController : Controller
         if (!ModelState.IsValid)
         {
             model.Departments = await GetDepartmentSelectListAsync();
+            await PopulateEvidenceViewBagAsync(model.ComplaintId);
             return View("Review", model);
         }
 
@@ -101,11 +108,49 @@ public class VerificationController : Controller
         {
             TempData["ErrorMessage"] = result.ErrorMessage;
             model.Departments = await GetDepartmentSelectListAsync();
+            await PopulateEvidenceViewBagAsync(model.ComplaintId);
             return View("Review", model);
         }
 
         TempData["SuccessMessage"] = $"Complaint {result.Value!.PublicComplaintId} has been verified and routed to {result.Value.AssignedDepartmentName}.";
         return RedirectToAction(nameof(Queue));
+    }
+
+    private async Task<Complaint?> FindComplaintSafelyAsync(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return null;
+        }
+
+        var complaint = await _context.Complaints
+            .Find(c => c.PublicComplaintId == id)
+            .FirstOrDefaultAsync();
+
+        if (complaint == null && ObjectId.TryParse(id, out _))
+        {
+            complaint = await _context.Complaints
+                .Find(c => c.Id == id)
+                .FirstOrDefaultAsync();
+        }
+
+        return complaint;
+    }
+
+    private async Task PopulateEvidenceViewBagAsync(string complaintId)
+    {
+        var items = new List<EvidenceItemViewModel>();
+        if (_evidenceService != null && !string.IsNullOrWhiteSpace(complaintId))
+        {
+            var result = await _evidenceService.GetVisibleEvidenceForComplaintAsync(complaintId, User);
+            if (result.Success && result.Value != null)
+            {
+                items = result.Value
+                    .Select(e => EvidenceItemViewModel.FromEntity(e, includeStaffAttribution: false))
+                    .ToList();
+            }
+        }
+        ViewBag.EvidenceItems = items;
     }
 
     private async Task<List<SelectListItem>> GetDepartmentSelectListAsync()

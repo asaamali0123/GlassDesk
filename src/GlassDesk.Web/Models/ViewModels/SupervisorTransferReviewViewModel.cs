@@ -55,4 +55,5 @@ public class SupervisorComplaintAuditViewModel
 {
     public Complaint Complaint { get; set; } = new();
     public List<ComplaintAction> Timeline { get; set; } = new();
+    public List<EvidenceItemViewModel> EvidenceItems { get; set; } = new();
 }

@@ -33,6 +33,9 @@ public class GlassDeskDbContext
     public IMongoCollection<Notification> Notifications =>
         _database.GetCollection<Notification>("notifications");
 
+    public IMongoCollection<EvidenceAttachment> EvidenceAttachments =>
+        _database.GetCollection<EvidenceAttachment>("evidenceAttachments");
+
     /// <summary>
     /// Creates essential MongoDB indexes if they do not already exist.
     /// </summary>
@@ -101,6 +104,23 @@ public class GlassDeskDbContext
         {
             notifRecipientModel,
             notifDeptModel
+        });
+
+        // 5. Indexes on EvidenceAttachments for complaint evidence & resolution validation
+        var evidenceIndexBuilder = Builders<EvidenceAttachment>.IndexKeys;
+        var evidenceComplaintModel = new CreateIndexModel<EvidenceAttachment>(
+            evidenceIndexBuilder.Ascending(e => e.ComplaintId).Ascending(e => e.IsDeleted).Ascending(e => e.UploadedAtUtc),
+            new CreateIndexOptions { Name = "ix_evidence_complaint_active" }
+        );
+        var evidenceResolutionModel = new CreateIndexModel<EvidenceAttachment>(
+            evidenceIndexBuilder.Ascending(e => e.ComplaintId).Ascending(e => e.EvidenceType).Ascending(e => e.IsDeleted),
+            new CreateIndexOptions { Name = "ix_evidence_complaint_type" }
+        );
+
+        await EvidenceAttachments.Indexes.CreateManyAsync(new[]
+        {
+            evidenceComplaintModel,
+            evidenceResolutionModel
         });
     }
 }

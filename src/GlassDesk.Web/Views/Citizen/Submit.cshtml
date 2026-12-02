@@ -18,7 +18,7 @@
             <p style="margin-bottom: 0;">Submit a concern to the municipal verification desk. You will receive an official Public Reference ID to track progress.</p>
         </div>
 
-        <form asp-action="Submit" method="post" novalidate>
+        <form asp-action="Submit" method="post" enctype="multipart/form-data" novalidate>
             @Html.AntiForgeryToken()
 
             <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
@@ -62,6 +62,26 @@
                 <label asp-for="Description" class="form-label"></label>
                 <textarea asp-for="Description" rows="5" class="form-control" placeholder="Provide accurate details about what occurred, exact landmarks, and the impact on the neighborhood..."></textarea>
                 <span asp-validation-for="Description" class="validation-error"></span>
+            </div>
+
+            <!-- Optional Initial Supporting Evidence -->
+            <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1.1rem 1.25rem; margin-top: 1.25rem;">
+                <h4 style="margin-bottom: 0.35rem; font-size: 0.95rem;">Supporting Evidence (Optional)</h4>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.9rem;">
+                    Attach photos or PDF documentation to assist verification. Allowed formats: <strong>.jpg, .jpeg, .png, .webp, .pdf</strong> &bull; Max <strong>5 files</strong> per submission &bull; Max <strong>10 MB</strong> per file.
+                </p>
+
+                <div class="form-group">
+                    <label asp-for="EvidenceFiles" class="form-label"></label>
+                    <input asp-for="EvidenceFiles" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control" />
+                    <span asp-validation-for="EvidenceFiles" class="validation-error"></span>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label asp-for="EvidenceCaption" class="form-label"></label>
+                    <input asp-for="EvidenceCaption" class="form-control" placeholder="e.g. Photo of burst water main near east intersection" />
+                    <span asp-validation-for="EvidenceCaption" class="validation-error"></span>
+                </div>
             </div>
 
             <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">

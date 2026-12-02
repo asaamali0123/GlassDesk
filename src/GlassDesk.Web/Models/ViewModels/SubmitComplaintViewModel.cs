@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using GlassDesk.Web.Domain.Enums;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace GlassDesk.Web.Models.ViewModels;
@@ -28,6 +29,13 @@ public class SubmitComplaintViewModel
     [StringLength(2000, MinimumLength = 15, ErrorMessage = "Description must be between 15 and 2000 characters")]
     [Display(Name = "Issue Description")]
     public string Description { get; set; } = string.Empty;
+
+    [StringLength(300, ErrorMessage = "Evidence caption cannot exceed 300 characters")]
+    [Display(Name = "Evidence Caption / Context (Optional)")]
+    public string? EvidenceCaption { get; set; }
+
+    [Display(Name = "Supporting Evidence Files (Optional)")]
+    public List<IFormFile>? EvidenceFiles { get; set; }
 
     // Dropdown list populated from MongoDB
     public List<SelectListItem> Categories { get; set; } = new();

@@ -1,7 +1,9 @@
 ﻿@model GlassDesk.Web.Models.ViewModels.ReviewComplaintViewModel
 @using GlassDesk.Web.Domain.Enums
+@using GlassDesk.Web.Models.ViewModels
 @{
     ViewData["Title"] = $"Review Complaint {Model.PublicComplaintId}";
+    var evidenceItems = ViewBag.EvidenceItems as List<EvidenceItemViewModel> ?? new List<EvidenceItemViewModel>();
 }
 
 <div style="max-width: 860px; margin: 1.5rem auto;">
@@ -50,10 +52,52 @@
         </div>
     </div>
 
+    <!-- Read-Only Submitted Evidence During Verification -->
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-header">
+            <h3 style="margin-bottom: 0.2rem;">Citizen Supporting Evidence</h3>
+            <p style="margin-bottom: 0; font-size: 0.85rem;">Inspect submitted evidence files prior to priority classification and department assignment.</p>
+        </div>
+
+        @if (!evidenceItems.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0;">No evidence files were attached by the citizen.</p>
+        }
+        else
+        {
+            <div style="display: flex; flex-direction: column; gap: 0.65rem;">
+                @foreach (var item in evidenceItems)
+                {
+                    <div class="evidence-item">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <strong style="color: var(--text-primary); font-size: 0.9rem;">@item.OriginalFileName</strong>
+                                <span class="badge badge-assigned">@item.TypeLabel</span>
+                                <span style="font-size: 0.75rem; color: var(--text-muted);">@item.FormattedFileSize</span>
+                            </div>
+                            @if (!string.IsNullOrEmpty(item.Caption))
+                            {
+                                <div style="font-size: 0.82rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                                    @item.Caption
+                                </div>
+                            }
+                            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;">
+                                Uploaded: @item.UploadedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                            </div>
+                        </div>
+                        <a asp-controller="Evidence" asp-action="Download" asp-route-id="@item.Id" class="btn btn-secondary" style="padding: 0.35rem 0.85rem; font-size: 0.8rem;">
+                            ⬇ Download
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
     <!-- Verification Decision Form -->
     <div class="card">
         <div class="card-header">
-            <h3>Verification Assessment & Department Routing</h3>
+            <h3>Verification Assessment &amp; Department Routing</h3>
             <p style="margin-bottom: 0;">Establish the official priority level, record the justification reason, and assign the responsible department.</p>
         </div>
 
@@ -97,7 +141,7 @@
             <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
                 <a asp-action="Queue" class="btn btn-secondary">Cancel</a>
                 <button type="submit" class="btn btn-primary" style="padding: 0.7rem 1.5rem;">
-                    Verify & Assign Department &rarr;
+                    Verify &amp; Assign Department &rarr;
                 </button>
             </div>
         </form>

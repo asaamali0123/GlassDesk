@@ -8,17 +8,23 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
 builder.Services.AddMemoryCache();
 
-// 2. Configure MongoDB Options & Context
+// 2. Configure MongoDB & Protected Evidence Storage Options & Services
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection(MongoDbSettings.SectionName));
+builder.Services.Configure<EvidenceStorageSettings>(
+    builder.Configuration.GetSection(EvidenceStorageSettings.SectionName));
 
 builder.Services.AddSingleton<GlassDeskDbContext>();
 builder.Services.AddSingleton<IPasswordService, PasswordService>();
+builder.Services.AddSingleton<GlassDesk.Web.Services.Interfaces.IProtectedEvidenceStorage,
+                              GlassDesk.Web.Services.Implementations.LocalProtectedEvidenceStorage>();
 builder.Services.AddScoped<DatabaseSeeder>();
 builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.INotificationService,
                            GlassDesk.Web.Services.Implementations.NotificationService>();
 builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IComplaintWorkflowService,
                            GlassDesk.Web.Services.Implementations.ComplaintWorkflowService>();
+builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IEvidenceService,
+                           GlassDesk.Web.Services.Implementations.EvidenceService>();
 
 // 3. Configure Cookie-based Authentication
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -38,18 +44,20 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// 4. Run Database Seeding on Application Startup
+// 4. Run Database Seeding & Verify Protected Evidence Storage Root
 using (var scope = app.Services.CreateScope())
 {
     var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
     try
     {
         await seeder.SeedAsync();
+        // Force startup verification that evidence root is configured outside wwwroot
+        _ = scope.ServiceProvider.GetRequiredService<GlassDesk.Web.Services.Interfaces.IProtectedEvidenceStorage>();
     }
     catch (Exception ex)
     {
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "An error occurred while seeding the database.");
+        logger.LogError(ex, "An error occurred while seeding the database or initializing protected storage.");
     }
 }
 

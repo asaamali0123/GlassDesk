@@ -1,9 +1,16 @@
 ﻿@model GlassDesk.Web.Domain.Entities.Complaint
 @using GlassDesk.Web.Domain.Entities
 @using GlassDesk.Web.Domain.Enums
+@using GlassDesk.Web.Models.ViewModels
 @{
     ViewData["Title"] = $"Complaint {Model.PublicComplaintId}";
     var timeline = ViewBag.Timeline as List<ComplaintAction> ?? new List<ComplaintAction>();
+    var evidenceItems = ViewBag.EvidenceItems as List<EvidenceItemViewModel> ?? new List<EvidenceItemViewModel>();
+    bool canCitizenUpload = Model.Status == ComplaintStatus.Submitted
+        || Model.Status == ComplaintStatus.UnderVerification
+        || Model.Status == ComplaintStatus.VerifiedAssigned
+        || Model.Status == ComplaintStatus.Transferred
+        || Model.Status == ComplaintStatus.InProgress;
 }
 
 <div style="max-width: 900px; margin: 1.5rem auto;">
@@ -40,7 +47,7 @@
                             <span class="badge badge-verification" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Under Verification</span>
                             break;
                         case ComplaintStatus.VerifiedAssigned:
-                            <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Verified & Assigned</span>
+                            <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Verified &amp; Assigned</span>
                             break;
                         case ComplaintStatus.Transferred:
                             <span class="badge badge-transferred" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Transferred</span>
@@ -85,6 +92,87 @@
                     @Model.OfficialPriority.Value
                 </span>
                 <span style="color: var(--text-secondary);">Reason: "@Model.PriorityReason"</span>
+            </div>
+        }
+    </div>
+
+    <!-- Protected Supporting Evidence Card -->
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-header">
+            <h3 style="margin-bottom: 0.25rem;">Supporting Evidence</h3>
+            <p style="margin-bottom: 0; font-size: 0.85rem;">Protected attachments visible on your complaint record.</p>
+        </div>
+
+        @if (!evidenceItems.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">No citizen-visible evidence attachments have been uploaded yet.</p>
+        }
+        else
+        {
+            <div style="display: flex; flex-direction: column; gap: 0.65rem; margin-bottom: 1.25rem;">
+                @foreach (var item in evidenceItems)
+                {
+                    <div class="evidence-item @(item.EvidenceType == EvidenceType.ResolutionEvidence ? "evidence-item-resolution" : "")">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <strong style="color: var(--text-primary); font-size: 0.9rem;">@item.OriginalFileName</strong>
+                                <span class="badge @(item.EvidenceType == EvidenceType.ResolutionEvidence ? "badge-resolved" : "badge-assigned")">
+                                    @item.TypeLabel
+                                </span>
+                                <span style="font-size: 0.75rem; color: var(--text-muted);">@item.FormattedFileSize</span>
+                            </div>
+                            @if (!string.IsNullOrEmpty(item.Caption))
+                            {
+                                <div style="font-size: 0.82rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                                    @item.Caption
+                                </div>
+                            }
+                            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;">
+                                Uploaded by @item.UploadedByRole &bull; @item.UploadedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                            </div>
+                        </div>
+                        <a asp-controller="Evidence" asp-action="Download" asp-route-id="@item.Id" class="btn btn-secondary" style="padding: 0.35rem 0.85rem; font-size: 0.8rem;">
+                            ⬇ Download
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (canCitizenUpload)
+        {
+            <div style="padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+                <h4 style="margin-bottom: 0.35rem; font-size: 0.95rem;">Upload Additional Evidence</h4>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.85rem;">
+                    Allowed: <strong>.jpg, .jpeg, .png, .webp, .pdf</strong> &bull; Max <strong>5 files</strong> per upload, <strong>10 MB</strong> per file (20 total per complaint).
+                </p>
+                <form asp-action="UploadEvidence" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ComplaintId" value="@Model.Id" />
+                    <input type="hidden" name="PublicComplaintId" value="@Model.PublicComplaintId" />
+
+                    <div class="form-group">
+                        <label for="citizenEvidenceFiles" class="form-label">Select Files</label>
+                        <input id="citizenEvidenceFiles" name="Files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="citizenEvidenceCaption" class="form-label">Caption / Context (Optional)</label>
+                        <input id="citizenEvidenceCaption" name="Caption" maxlength="300" class="form-control" placeholder="e.g. Updated daytime photo showing site conditions" />
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end;">
+                        <button type="submit" class="btn btn-primary" style="padding: 0.55rem 1.25rem; font-size: 0.85rem;">
+                            + Upload Additional Evidence
+                        </button>
+                    </div>
+                </form>
+            </div>
+        }
+        else
+        {
+            <div style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); font-size: 0.82rem; color: var(--text-muted);">
+                Additional citizen evidence uploads are closed while complaint status is <strong>@Model.Status</strong>.
             </div>
         }
     </div>
