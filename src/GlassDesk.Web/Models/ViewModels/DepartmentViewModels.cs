@@ -1,4 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+
+using System.ComponentModel.DataAnnotations;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 
@@ -14,6 +16,7 @@ public class DepartmentQueueViewModel
     public int AllActiveCount { get; set; }
     public int VerifiedAssignedCount { get; set; }
     public int TransferredCount { get; set; }
+    public int ReopenedCount { get; set; }
     public int InProgressCount { get; set; }
 
     public int TotalCount => AllActiveCount > 0 ? AllActiveCount : Complaints.Count;
@@ -24,6 +27,7 @@ public class DepartmentComplaintDetailViewModel
     public Complaint Complaint { get; set; } = new();
     public List<ComplaintAction> Timeline { get; set; } = new();
     public AddProgressUpdateViewModel ProgressModel { get; set; } = new();
+    public SubmitResolutionViewModel ResolutionModel { get; set; } = new();
     public string? AcknowledgeNotes { get; set; }
 
     public List<EvidenceItemViewModel> EvidenceItems { get; set; } = new();
@@ -45,5 +49,22 @@ public class AddProgressUpdateViewModel
 
     [StringLength(2000, ErrorMessage = "Internal notes cannot exceed 2000 characters")]
     [Display(Name = "Internal Staff Notes (Optional - Staff Only)")]
+    public string? InternalNotes { get; set; }
+}
+
+public class SubmitResolutionViewModel
+{
+    [Required(ErrorMessage = "Complaint identifier is required")]
+    public string ComplaintId { get; set; } = string.Empty;
+
+    public string PublicComplaintId { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "A resolution summary is required")]
+    [StringLength(2000, MinimumLength = 10, ErrorMessage = "Resolution summary must be between 10 and 2000 characters")]
+    [Display(Name = "Official Resolution Summary")]
+    public string ResolutionSummary { get; set; } = string.Empty;
+
+    [StringLength(2000, ErrorMessage = "Internal notes cannot exceed 2000 characters")]
+    [Display(Name = "Internal Staff Resolution Notes (Optional - Staff Only)")]
     public string? InternalNotes { get; set; }
 }

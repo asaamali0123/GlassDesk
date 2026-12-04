@@ -1,6 +1,8 @@
 using GlassDesk.Web.Data;
+using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Infrastructure;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using System.ComponentModel.DataAnnotations;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,12 +10,13 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
 builder.Services.AddMemoryCache();
 
-// 2. Configure MongoDB & Protected Evidence Storage Options & Services
+// 2. Configure MongoDB, Protected Evidence Storage, TimeProvider & Services
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection(MongoDbSettings.SectionName));
 builder.Services.Configure<EvidenceStorageSettings>(
     builder.Configuration.GetSection(EvidenceStorageSettings.SectionName));
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GlassDeskDbContext>();
 builder.Services.AddSingleton<IPasswordService, PasswordService>();
 builder.Services.AddSingleton<GlassDesk.Web.Services.Interfaces.IProtectedEvidenceStorage,
@@ -21,10 +24,11 @@ builder.Services.AddSingleton<GlassDesk.Web.Services.Interfaces.IProtectedEviden
 builder.Services.AddScoped<DatabaseSeeder>();
 builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.INotificationService,
                            GlassDesk.Web.Services.Implementations.NotificationService>();
-builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IComplaintWorkflowService,
-                           GlassDesk.Web.Services.Implementations.ComplaintWorkflowService>();
 builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IEvidenceService,
                            GlassDesk.Web.Services.Implementations.EvidenceService>();
+builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IComplaintWorkflowService,
+                           GlassDesk.Web.Services.Implementations.ComplaintWorkflowService>();
+builder.Services.AddHostedService<GlassDesk.Web.Services.Implementations.ReviewDeadlineBackgroundService>();
 
 // 3. Configure Cookie-based Authentication
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -51,7 +55,6 @@ using (var scope = app.Services.CreateScope())
     try
     {
         await seeder.SeedAsync();
-        // Force startup verification that evidence root is configured outside wwwroot
         _ = scope.ServiceProvider.GetRequiredService<GlassDesk.Web.Services.Interfaces.IProtectedEvidenceStorage>();
     }
     catch (Exception ex)

@@ -8,7 +8,7 @@
     <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 1.5rem;">
         <div>
             <h2>My Registered Complaints</h2>
-            <p style="margin-bottom: 0;">Track verification, assignment, and resolution progress for your civic reports.</p>
+            <p style="margin-bottom: 0;">Track verification, assignment, resolution review, and closure for your civic reports.</p>
         </div>
         <a asp-action="Submit" class="btn btn-primary">
             + File New Complaint
@@ -35,7 +35,7 @@
                 <thead>
                     <tr>
                         <th>Reference ID</th>
-                        <th>Title & Category</th>
+                        <th>Title &amp; Category</th>
                         <th>Approx. Area</th>
                         <th>Urgency / Priority</th>
                         <th>Status</th>
@@ -81,7 +81,7 @@
                                         <span class="badge badge-verification">Under Verification</span>
                                         break;
                                     case ComplaintStatus.VerifiedAssigned:
-                                        <span class="badge badge-assigned">Verified & Assigned</span>
+                                        <span class="badge badge-assigned">Verified &amp; Assigned</span>
                                         break;
                                     case ComplaintStatus.Transferred:
                                         <span class="badge badge-transferred">Transferred</span>
@@ -89,8 +89,26 @@
                                     case ComplaintStatus.InProgress:
                                         <span class="badge badge-verification">In Progress</span>
                                         break;
+                                    case ComplaintStatus.AwaitingCitizenReview:
+                                        <span class="badge badge-assigned">Review Required</span>
+                                        break;
+                                    case ComplaintStatus.Disputed:
+                                        <span class="badge badge-critical">Disputed</span>
+                                        break;
                                     case ComplaintStatus.ResolvedCitizenConfirmed:
                                         <span class="badge badge-resolved">Resolved</span>
+                                        break;
+                                    case ComplaintStatus.ClosedNoCitizenResponse:
+                                        <span class="badge badge-submitted">Closed (No Response)</span>
+                                        break;
+                                    case ComplaintStatus.ResolvedSupervisorUpheld:
+                                        <span class="badge badge-resolved">Resolved (Upheld)</span>
+                                        break;
+                                    case ComplaintStatus.ReopeningRequested:
+                                        <span class="badge badge-verification">Reopen Requested</span>
+                                        break;
+                                    case ComplaintStatus.Reopened:
+                                        <span class="badge badge-critical">Reopened</span>
                                         break;
                                     default:
                                         <span class="badge badge-submitted">@c.Status</span>
@@ -101,7 +119,6 @@
                                 @c.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy")
                             </td>
                             <td style="text-align: right;">
-                                <!-- Hardened Route: Passing PublicComplaintId in URL -->
                                 <a asp-action="Details" asp-route-id="@c.PublicComplaintId" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
                                     View Progress &rarr;
                                 </a>

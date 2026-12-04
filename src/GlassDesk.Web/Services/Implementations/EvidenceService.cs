@@ -32,7 +32,8 @@ public class EvidenceService : IEvidenceService
         ComplaintStatus.UnderVerification,
         ComplaintStatus.VerifiedAssigned,
         ComplaintStatus.Transferred,
-        ComplaintStatus.InProgress
+        ComplaintStatus.InProgress,
+        ComplaintStatus.Reopened
     };
 
     public EvidenceService(
@@ -77,7 +78,6 @@ public class EvidenceService : IEvidenceService
         ClaimsPrincipal user,
         CancellationToken cancellationToken = default)
     {
-        // 1. Validate file batch presence & security rules first
         if (input.Files == null || input.Files.Count == 0)
         {
             return WorkflowResult<List<EvidenceAttachment>>.Fail("Please select at least one evidence file to upload.");
@@ -94,14 +94,12 @@ public class EvidenceService : IEvidenceService
             return WorkflowResult<List<EvidenceAttachment>>.Fail("Validation error: Evidence caption cannot exceed 300 characters.");
         }
 
-        // 2. Lookup complaint safely
         var complaint = await FindComplaintSafelyAsync(input.ComplaintId);
         if (complaint == null)
         {
             return WorkflowResult<List<EvidenceAttachment>>.Fail("Complaint was not found.");
         }
 
-        // 3. Enforce role, ownership, workflow status, and classification rules
         var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrEmpty(userId))
         {
@@ -134,7 +132,6 @@ public class EvidenceService : IEvidenceService
                 return WorkflowResult<List<EvidenceAttachment>>.Fail("Unauthorized: Citizens may only upload citizen supporting evidence.");
             }
 
-            // Citizens cannot create internal staff-only evidence
             effectiveIsInternal = false;
         }
         else if (user.IsInRole(UserRole.DepartmentOfficer.ToString()))
@@ -156,10 +153,10 @@ public class EvidenceService : IEvidenceService
                 return WorkflowResult<List<EvidenceAttachment>>.Fail("Unauthorized: This complaint is assigned to another department.");
             }
 
-            if (complaint.Status == ComplaintStatus.Transferred)
+            if (complaint.Status == ComplaintStatus.Transferred || complaint.Status == ComplaintStatus.Reopened)
             {
                 return WorkflowResult<List<EvidenceAttachment>>.Fail(
-                    "Invalid workflow action: Transferred complaints must be acknowledged by your department before uploading evidence.");
+                    $"Invalid workflow action: {complaint.Status} complaints must be acknowledged by your department before uploading evidence.");
             }
 
             if (complaint.Status != ComplaintStatus.VerifiedAssigned && complaint.Status != ComplaintStatus.InProgress)
@@ -173,16 +170,13 @@ public class EvidenceService : IEvidenceService
                 return WorkflowResult<List<EvidenceAttachment>>.Fail("Invalid evidence classification for Department Officer.");
             }
 
-            // Resolution evidence is citizen-visible by design for Module 4 review; operational evidence honors IsInternal flag
             effectiveIsInternal = input.EvidenceType == EvidenceType.DepartmentOperational && input.IsInternal;
         }
         else
         {
-            // VerificationOfficer, Supervisor, Administrator cannot upload via Module 3
             return WorkflowResult<List<EvidenceAttachment>>.Fail("Unauthorized: Your role is not permitted to upload complaint evidence.");
         }
 
-        // 4. Enforce per-complaint total active attachment cap
         var existingActiveCount = await _context.EvidenceAttachments.CountDocumentsAsync(
             e => e.ComplaintId == complaint.Id && !e.IsDeleted,
             cancellationToken: cancellationToken);
@@ -193,7 +187,6 @@ public class EvidenceService : IEvidenceService
                 $"Upload limit exceeded: A complaint may have at most {_settings.MaxFilesPerComplaint} evidence files (currently {existingActiveCount}).");
         }
 
-        // 5. Persist files safely to protected storage outside wwwroot
         var now = DateTime.UtcNow;
         var cleanCaption = string.IsNullOrWhiteSpace(input.Caption) ? null : input.Caption.Trim();
         var attachments = new List<EvidenceAttachment>();
@@ -246,7 +239,6 @@ public class EvidenceService : IEvidenceService
                 });
             }
 
-            // 6. Persist metadata records in MongoDB
             await _context.EvidenceAttachments.InsertManyAsync(attachments, cancellationToken: cancellationToken);
         }
         catch (Exception ex)
@@ -256,7 +248,6 @@ public class EvidenceService : IEvidenceService
             return WorkflowResult<List<EvidenceAttachment>>.Fail("An error occurred while securely storing the evidence files. Please try again.");
         }
 
-        // 7. Record immutable ComplaintAction & update Complaint.UpdatedAtUtc (Status unchanged)
         var fileSummaryList = string.Join(", ", attachments.Select(a => a.OriginalFileName));
         var typeLabel = FormatEvidenceTypeLabel(input.EvidenceType);
 
@@ -267,7 +258,7 @@ public class EvidenceService : IEvidenceService
         if (effectiveIsInternal)
         {
             publicSummary = "Internal operational documentation attached by department staff.";
-            reason = publicSummary; // Keep identical so citizen views never display internal details
+            reason = publicSummary;
             internalNotes = $"Internal evidence uploaded ({typeLabel}): {fileSummaryList}." +
                             (cleanCaption != null ? $" Caption: {cleanCaption}" : string.Empty);
         }
@@ -494,7 +485,6 @@ public class EvidenceService : IEvidenceService
             return WorkflowResult<bool>.Fail("Evidence attachment was already removed.");
         }
 
-        // Remove physical file from protected storage while preserving immutable audit history
         _storage.DeleteIfExists(attachment.RelativeStoragePath);
 
         var actorName = user.Identity?.Name ?? "User";
@@ -525,7 +515,8 @@ public class EvidenceService : IEvidenceService
 
     public async Task<ResolutionEvidenceValidationResult> ValidateResolutionEvidenceExistsAsync(
         string complaintId,
-        string? requiredDepartmentId = null)
+        string? requiredDepartmentId = null,
+        DateTime? requiredUploadedAfterUtc = null)
     {
         var complaint = await FindComplaintSafelyAsync(complaintId);
         if (complaint == null)
@@ -541,27 +532,34 @@ public class EvidenceService : IEvidenceService
                 "Unauthorized: Complaint is not currently assigned to the specified department.");
         }
 
-        var filter = !string.IsNullOrWhiteSpace(requiredDepartmentId)
-            ? Builders<EvidenceAttachment>.Filter.And(
-                Builders<EvidenceAttachment>.Filter.Eq(e => e.ComplaintId, complaint.Id),
-                Builders<EvidenceAttachment>.Filter.Eq(e => e.EvidenceType, EvidenceType.ResolutionEvidence),
-                Builders<EvidenceAttachment>.Filter.Eq(e => e.DepartmentId, requiredDepartmentId),
-                Builders<EvidenceAttachment>.Filter.Eq(e => e.IsDeleted, false))
-            : Builders<EvidenceAttachment>.Filter.And(
-                Builders<EvidenceAttachment>.Filter.Eq(e => e.ComplaintId, complaint.Id),
-                Builders<EvidenceAttachment>.Filter.Eq(e => e.EvidenceType, EvidenceType.ResolutionEvidence),
-                Builders<EvidenceAttachment>.Filter.Eq(e => e.IsDeleted, false));
+        var filters = new List<FilterDefinition<EvidenceAttachment>>
+        {
+            Builders<EvidenceAttachment>.Filter.Eq(e => e.ComplaintId, complaint.Id),
+            Builders<EvidenceAttachment>.Filter.Eq(e => e.EvidenceType, EvidenceType.ResolutionEvidence),
+            Builders<EvidenceAttachment>.Filter.Eq(e => e.IsDeleted, false)
+        };
+
+        if (!string.IsNullOrWhiteSpace(requiredDepartmentId))
+        {
+            filters.Add(Builders<EvidenceAttachment>.Filter.Eq(e => e.DepartmentId, requiredDepartmentId));
+        }
+
+        if (requiredUploadedAfterUtc.HasValue)
+        {
+            filters.Add(Builders<EvidenceAttachment>.Filter.Gte(e => e.UploadedAtUtc, requiredUploadedAfterUtc.Value));
+        }
 
         var resolutionAttachments = await _context.EvidenceAttachments
-            .Find(filter)
+            .Find(Builders<EvidenceAttachment>.Filter.And(filters))
             .ToListAsync();
 
         if (resolutionAttachments.Count == 0)
         {
-            return new ResolutionEvidenceValidationResult(
-                false,
-                0,
-                "Resolution evidence is mandatory: At least one Resolution Evidence file must be uploaded before submitting a claimed resolution.");
+            var message = requiredUploadedAfterUtc.HasValue
+                ? "Fresh resolution evidence is mandatory: Please upload new Resolution Evidence after the complaint was reopened or disputed before submitting a resolution."
+                : "Resolution evidence is mandatory: At least one Resolution Evidence file must be uploaded before submitting a claimed resolution.";
+
+            return new ResolutionEvidenceValidationResult(false, 0, message);
         }
 
         var physicallyPresentCount = resolutionAttachments.Count(a =>
@@ -587,7 +585,6 @@ public class EvidenceService : IEvidenceService
             return WorkflowResult<bool>.Fail("Unauthorized: User identity could not be verified.");
         }
 
-        // Administrator does NOT automatically receive evidence access
         if (user.IsInRole(UserRole.Administrator.ToString()) &&
             !user.IsInRole(UserRole.Supervisor.ToString()) &&
             !user.IsInRole(UserRole.DepartmentOfficer.ToString()) &&
@@ -671,7 +668,6 @@ public class EvidenceService : IEvidenceService
 
         var normalizedExt = ext.ToLowerInvariant();
 
-        // Validate actual file signature (magic bytes) — never trust browser ContentType
         try
         {
             using var stream = file.OpenReadStream();
@@ -740,21 +736,21 @@ public class EvidenceService : IEvidenceService
                       header[7] == 0x0A,
 
             ".webp" => bytesRead >= 12 &&
-                       header[0] == 0x52 && // R
-                       header[1] == 0x49 && // I
-                       header[2] == 0x46 && // F
-                       header[3] == 0x46 && // F
-                       header[8] == 0x57 && // W
-                       header[9] == 0x45 && // E
-                       header[10] == 0x42 && // B
-                       header[11] == 0x50,   // P
+                       header[0] == 0x52 &&
+                       header[1] == 0x49 &&
+                       header[2] == 0x46 &&
+                       header[3] == 0x46 &&
+                       header[8] == 0x57 &&
+                       header[9] == 0x45 &&
+                       header[10] == 0x42 &&
+                       header[11] == 0x50,
 
             ".pdf" => bytesRead >= 5 &&
-                      header[0] == 0x25 && // %
-                      header[1] == 0x50 && // P
-                      header[2] == 0x44 && // D
-                      header[3] == 0x46 && // F
-                      header[4] == 0x2D,   // -
+                      header[0] == 0x25 &&
+                      header[1] == 0x50 &&
+                      header[2] == 0x44 &&
+                      header[3] == 0x46 &&
+                      header[4] == 0x2D,
 
             _ => false
         };

@@ -51,7 +51,6 @@ public class CitizenController : Controller
 
         var uploadedFiles = model.EvidenceFiles?.Where(f => f != null).ToList() ?? new List<Microsoft.AspNetCore.Http.IFormFile>();
 
-        // Validate optional initial evidence files BEFORE persisting complaint to prevent orphan intake
         if (uploadedFiles.Count > 0 && _evidenceService != null)
         {
             var batchValidation = _evidenceService.ValidateUploadBatch(uploadedFiles);
@@ -174,8 +173,15 @@ public class CitizenController : Controller
             }
         }
 
+        var existingFeedback = complaint.HasCitizenFeedback
+            ? await _context.ComplaintFeedbacks
+                .Find(f => f.ComplaintId == complaint.Id && f.CitizenId == citizenId)
+                .FirstOrDefaultAsync()
+            : null;
+
         ViewBag.Timeline = publicTimeline;
         ViewBag.EvidenceItems = evidenceItems;
+        ViewBag.ExistingFeedback = existingFeedback;
         ViewBag.EvidenceUploadModel = new CitizenEvidenceUploadViewModel
         {
             ComplaintId = complaint.Id,
@@ -230,6 +236,119 @@ public class CitizenController : Controller
         return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcceptResolution(string complaintId, string? note)
+    {
+        var citizenId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var complaint = await FindOwnedComplaintSafelyAsync(complaintId, citizenId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to accept its resolution.";
+            return RedirectToAction(nameof(MyComplaints));
+        }
+
+        var result = await _workflowService.AcceptResolutionAsync(new AcceptResolutionInput(complaint.Id, note), User);
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Could not accept resolution.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] = $"Thank you! Complaint {complaint.PublicComplaintId} is now marked Resolved (Citizen Confirmed).";
+        return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DisputeResolution(CitizenDisputeViewModel model)
+    {
+        var citizenId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var complaint = await FindOwnedComplaintSafelyAsync(model.ComplaintId, citizenId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to dispute its resolution.";
+            return RedirectToAction(nameof(MyComplaints));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            var errMsg = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(errMsg) ? "Please provide a valid dispute reason (minimum 10 characters)." : errMsg;
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var result = await _workflowService.DisputeResolutionAsync(new DisputeResolutionInput(complaint.Id, model.DisputeReason), User);
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Could not submit dispute.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] = $"Your dispute for {complaint.PublicComplaintId} has been escalated for Supervisor review.";
+        return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RequestReopening(CitizenReopenRequestViewModel model)
+    {
+        var citizenId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var complaint = await FindOwnedComplaintSafelyAsync(model.ComplaintId, citizenId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to request reopening.";
+            return RedirectToAction(nameof(MyComplaints));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            var errMsg = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(errMsg) ? "Please provide a valid reopening reason (minimum 10 characters)." : errMsg;
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var result = await _workflowService.RequestReopeningAsync(new RequestReopeningInput(complaint.Id, model.ReopenReason), User);
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Could not submit reopening request.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] = $"Your reopening request for {complaint.PublicComplaintId} has been submitted for Supervisor review.";
+        return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitFeedback(CitizenFeedbackViewModel model)
+    {
+        var citizenId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var complaint = await FindOwnedComplaintSafelyAsync(model.ComplaintId, citizenId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to submit feedback.";
+            return RedirectToAction(nameof(MyComplaints));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            var errMsg = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(errMsg) ? "Please select a valid star rating (1 to 5)." : errMsg;
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var result = await _workflowService.SubmitFeedbackAsync(new SubmitFeedbackInput(complaint.Id, model.Rating, model.Comment), User);
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Could not save feedback.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] = "Thank you! Your private satisfaction feedback has been recorded.";
+        return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+    }
+
     private async Task<Complaint?> FindOwnedComplaintSafelyAsync(string id, string citizenId)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -237,12 +356,10 @@ public class CitizenController : Controller
             return null;
         }
 
-        // 1. Primary Query: Query by PublicComplaintId (plain string lookup - zero ObjectId parsing)
         var complaint = await _context.Complaints
             .Find(c => c.PublicComplaintId == id && c.CitizenId == citizenId)
             .FirstOrDefaultAsync();
 
-        // 2. Fallback: Only query internal Id if id is a valid 24-digit hex ObjectId
         if (complaint == null && ObjectId.TryParse(id, out _))
         {
             complaint = await _context.Complaints

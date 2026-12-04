@@ -3,9 +3,14 @@
 @using GlassDesk.Web.Domain.Enums
 @{
     ViewData["Title"] = $"Manage Complaint {Model.Complaint.PublicComplaintId}";
-    bool canAcknowledge = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned || Model.Complaint.Status == ComplaintStatus.Transferred;
-    bool canTransfer = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned || Model.Complaint.Status == ComplaintStatus.InProgress;
-    bool canUploadEvidence = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned || Model.Complaint.Status == ComplaintStatus.InProgress;
+    bool canAcknowledge = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned
+        || Model.Complaint.Status == ComplaintStatus.Transferred
+        || Model.Complaint.Status == ComplaintStatus.Reopened;
+    bool canTransfer = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned
+        || Model.Complaint.Status == ComplaintStatus.InProgress;
+    bool canUploadEvidence = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned
+        || Model.Complaint.Status == ComplaintStatus.InProgress;
+    bool canSubmitResolution = Model.Complaint.Status == ComplaintStatus.InProgress;
 }
 
 <div style="max-width: 900px; margin: 1.5rem auto;">
@@ -41,8 +46,26 @@
                         case ComplaintStatus.Transferred:
                             <span class="badge badge-transferred" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Transferred (Awaiting Ack)</span>
                             break;
+                        case ComplaintStatus.Reopened:
+                            <span class="badge badge-critical" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Reopened (Awaiting Ack)</span>
+                            break;
                         case ComplaintStatus.InProgress:
                             <span class="badge badge-verification" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">In Progress</span>
+                            break;
+                        case ComplaintStatus.AwaitingCitizenReview:
+                            <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Awaiting Citizen Review</span>
+                            break;
+                        case ComplaintStatus.Disputed:
+                            <span class="badge badge-critical" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Disputed</span>
+                            break;
+                        case ComplaintStatus.ResolvedCitizenConfirmed:
+                            <span class="badge badge-resolved" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Resolved (Citizen Confirmed)</span>
+                            break;
+                        case ComplaintStatus.ClosedNoCitizenResponse:
+                            <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Closed (No Citizen Response)</span>
+                            break;
+                        case ComplaintStatus.ResolvedSupervisorUpheld:
+                            <span class="badge badge-resolved" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Resolved (Supervisor Upheld)</span>
                             break;
                         default:
                             <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">@Model.Complaint.Status</span>
@@ -56,6 +79,12 @@
                 {
                     <div style="font-size: 0.75rem; color: var(--status-transferred-text); margin-top: 0.2rem;">
                         Previous Dept: @Model.Complaint.PreviousDepartmentName (Transfers: @Model.Complaint.TransferCount)
+                    </div>
+                }
+                @if (Model.Complaint.ReopenCount > 0)
+                {
+                    <div style="font-size: 0.75rem; color: var(--status-critical-text); margin-top: 0.2rem;">
+                        Reopen Cycles: @Model.Complaint.ReopenCount
                     </div>
                 }
                 @if (Model.Complaint.AcknowledgedAtUtc.HasValue)
@@ -82,20 +111,42 @@
                 <span style="color: var(--text-secondary);">Reason: "@Model.Complaint.PriorityReason"</span>
             </div>
         }
+
+        @if (Model.Complaint.ReopenedAtUtc.HasValue && !string.IsNullOrEmpty(Model.Complaint.SupervisorDecisionReason))
+        {
+            <div class="card" style="margin-top: 1rem; background-color: var(--bg-surface-elevated); border-left: 3px solid var(--status-critical-text); padding: 0.75rem 1rem; font-size: 0.85rem;">
+                <strong style="color: var(--status-critical-text);">Supervisory Reopen / Dispute Directive:</strong>
+                <span style="color: var(--text-primary); margin-left: 0.35rem;">"@Model.Complaint.SupervisorDecisionReason"</span>
+                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">
+                    Fresh resolution evidence uploaded after @Model.Complaint.ReopenedAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm") is required before submitting a new resolution.
+                </div>
+            </div>
+        }
     </div>
 
     <!-- Operational Action Workspace -->
     @if (canAcknowledge)
     {
-        <!-- Acknowledgment Box (VerifiedAssigned or Transferred) -->
         <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--brand-primary);">
             <div class="card-header">
-                <h3>@(Model.Complaint.Status == ComplaintStatus.Transferred ? "Acknowledge Transferred Complaint" : "Acknowledge Complaint Intake")</h3>
+                <h3>
+                    @(Model.Complaint.Status == ComplaintStatus.Transferred
+                        ? "Acknowledge Transferred Complaint"
+                        : Model.Complaint.Status == ComplaintStatus.Reopened
+                            ? "Acknowledge Reopened Complaint"
+                            : "Acknowledge Complaint Intake")
+                </h3>
                 <p style="margin-bottom: 0;">
                     @if (Model.Complaint.Status == ComplaintStatus.Transferred)
                     {
                         <span>
                             This complaint was transferred from <strong>@(Model.Complaint.PreviousDepartmentName ?? "another department")</strong>. Acknowledge receipt to transition status from <strong>Transferred</strong> to <strong>InProgress</strong> and record a fresh acknowledgment timestamp.
+                        </span>
+                    }
+                    else if (Model.Complaint.Status == ComplaintStatus.Reopened)
+                    {
+                        <span>
+                            This complaint was reopened by Supervisory review. Acknowledge intake to transition status from <strong>Reopened</strong> to <strong>InProgress</strong> before logging progress, uploading fresh resolution evidence, or submitting a new resolution.
                         </span>
                     }
                     else
@@ -171,6 +222,16 @@
             </form>
         </div>
     }
+    else if (Model.Complaint.Status == ComplaintStatus.AwaitingCitizenReview && Model.Complaint.ReviewDeadlineUtc.HasValue)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-assigned-text); background-color: var(--bg-surface-elevated); padding: 1.1rem 1.25rem;">
+            <strong style="color: var(--status-assigned-text);">Resolution Submitted — Awaiting Citizen Review</strong>
+            <p style="margin: 0.4rem 0 0; font-size: 0.9rem; color: var(--text-secondary);">
+                Submitted @Model.Complaint.ResolutionSubmittedAtUtc?.ToLocalTime().ToString("MMM dd, yyyy HH:mm").
+                The 7-calendar-day review deadline expires on <strong>@Model.Complaint.ReviewDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")</strong>.
+            </p>
+        </div>
+    }
 
     <!-- Protected Evidence & Resolution Readiness Workspace -->
     <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--brand-primary);">
@@ -188,7 +249,9 @@
                 }
                 else
                 {
-                    <span class="badge badge-verification">Resolution Evidence Not Yet Attached</span>
+                    <span class="badge badge-verification">
+                        @(Model.Complaint.ReopenedAtUtc.HasValue ? "Fresh Resolution Evidence Required" : "Resolution Evidence Not Yet Attached")
+                    </span>
                 }
             </div>
         </div>
@@ -292,13 +355,54 @@
                 </form>
             </div>
         }
-        else if (Model.Complaint.Status == ComplaintStatus.Transferred)
+        else if (Model.Complaint.Status == ComplaintStatus.Transferred || Model.Complaint.Status == ComplaintStatus.Reopened)
         {
             <div style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); font-size: 0.82rem; color: var(--status-transferred-text);">
-                Evidence upload is locked while this complaint is in <strong>Transferred</strong> status. Acknowledge receipt above to enable uploads.
+                Evidence upload is locked while this complaint is in <strong>@Model.Complaint.Status</strong> status. Acknowledge receipt above to enable uploads.
             </div>
         }
     </div>
+
+    <!-- Submit Claimed Resolution Box (InProgress only + requires ResolutionEvidence) -->
+    @if (canSubmitResolution)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-resolved-text);">
+            <div class="card-header">
+                <h3>Submit Resolution for 7-Day Citizen Review</h3>
+                <p style="margin-bottom: 0;">
+                    Submitting a resolution transitions status from <strong>InProgress</strong> to <strong>AwaitingCitizenReview</strong> and starts the 7-calendar-day citizen review period.
+                    @if (!Model.HasValidResolutionEvidence)
+                    {
+                        <span style="color: #fbbf24; display: block; margin-top: 0.35rem;">
+                            ⚠️ Upload at least one <strong>Resolution Evidence</strong> file above before submitting resolution.
+                        </span>
+                    }
+                </p>
+            </div>
+
+            <form asp-action="SubmitResolution" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ComplaintId" value="@Model.Complaint.Id" />
+                <input type="hidden" name="PublicComplaintId" value="@Model.Complaint.PublicComplaintId" />
+
+                <div class="form-group">
+                    <label for="resolutionSummary" class="form-label">Official Resolution Summary (Required — Visible to Citizen)</label>
+                    <textarea id="resolutionSummary" name="ResolutionSummary" rows="4" class="form-control" minlength="10" maxlength="2000" required placeholder="Describe the remediation completed, verification checks performed, and final site status..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="resolutionInternalNotes" class="form-label">Internal Staff Resolution Notes (Optional - Staff Only)</label>
+                    <textarea id="resolutionInternalNotes" name="InternalNotes" rows="2" class="form-control" maxlength="2000" placeholder="Internal completion sign-off, crew IDs, or cost notes (hidden from citizens)..."></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end;">
+                    <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.5rem; background-color: #10b981; border-color: #10b981;">
+                        ✓ Submit Claimed Resolution
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
 
     <!-- Department Transfer Workspace -->
     @if (canTransfer)
@@ -317,12 +421,12 @@
             </div>
         </div>
     }
-    else if (Model.Complaint.Status == ComplaintStatus.Transferred)
+    else if (Model.Complaint.Status == ComplaintStatus.Transferred || Model.Complaint.Status == ComplaintStatus.Reopened)
     {
         <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-transferred-text); background-color: var(--bg-surface-elevated); padding: 1rem 1.25rem;">
-            <strong style="color: var(--status-transferred-text);">Transfer Lock Active:</strong>
+            <strong style="color: var(--status-transferred-text);">Workflow Lock Active:</strong>
             <span style="color: var(--text-secondary); font-size: 0.9rem; margin-left: 0.35rem;">
-                A transferred complaint must be acknowledged by your department above before operational progress updates, evidence uploads, or subsequent transfers can be performed.
+                A complaint in <strong>@Model.Complaint.Status</strong> status must be acknowledged by your department above before operational progress updates, evidence uploads, transfers, or resolution submission can be performed.
             </span>
         </div>
     }
@@ -341,7 +445,6 @@
                 @foreach (var action in Model.Timeline)
                 {
                     <div style="position: relative; margin-bottom: 1.5rem;">
-                        <!-- Timeline Dot -->
                         <div style="position: absolute; left: -1.95rem; top: 0.15rem; width: 12px; height: 12px; border-radius: 50%; background-color: var(--brand-primary); border: 2px solid var(--bg-surface);"></div>
 
                         <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem;">

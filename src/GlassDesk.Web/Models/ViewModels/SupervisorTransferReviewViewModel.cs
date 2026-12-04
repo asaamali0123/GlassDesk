@@ -1,4 +1,5 @@
-﻿using GlassDesk.Web.Domain.Entities;
+﻿using System.ComponentModel.DataAnnotations;
+using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
@@ -56,4 +57,23 @@ public class SupervisorComplaintAuditViewModel
     public Complaint Complaint { get; set; } = new();
     public List<ComplaintAction> Timeline { get; set; } = new();
     public List<EvidenceItemViewModel> EvidenceItems { get; set; } = new();
+}
+
+public class SupervisorReviewQueueViewModel
+{
+    public List<Complaint> DisputedComplaints { get; set; } = new();
+    public List<Complaint> ReopeningRequests { get; set; } = new();
+    public List<Complaint> RecentReviewedDecisions { get; set; } = new();
+}
+
+public class SupervisorDecisionInputViewModel
+{
+    [Required(ErrorMessage = "Complaint identifier is required")]
+    public string ComplaintId { get; set; } = string.Empty;
+
+    public bool Approve { get; set; }
+
+    [Required(ErrorMessage = "A supervisory decision reason is required")]
+    [StringLength(1500, MinimumLength = 10, ErrorMessage = "Decision reason must be between 10 and 1500 characters")]
+    public string DecisionReason { get; set; } = string.Empty;
 }

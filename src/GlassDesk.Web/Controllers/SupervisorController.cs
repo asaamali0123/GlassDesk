@@ -2,6 +2,7 @@
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
+using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -14,10 +15,17 @@ namespace GlassDesk.Web.Controllers;
 public class SupervisorController : Controller
 {
     private readonly GlassDeskDbContext _context;
+    private readonly IEvidenceService? _evidenceService;
+    private readonly IComplaintWorkflowService? _workflowService;
 
-    public SupervisorController(GlassDeskDbContext context)
+    public SupervisorController(
+        GlassDeskDbContext context,
+        IEvidenceService? evidenceService = null,
+        IComplaintWorkflowService? workflowService = null)
     {
         _context = context;
+        _evidenceService = evidenceService;
+        _workflowService = workflowService;
     }
 
     [HttpGet]
@@ -109,6 +117,35 @@ public class SupervisorController : Controller
     }
 
     [HttpGet]
+    public async Task<IActionResult> Reviews()
+    {
+        var disputed = await _context.Complaints
+            .Find(c => c.Status == ComplaintStatus.Disputed)
+            .SortBy(c => c.DisputedAtUtc)
+            .ToListAsync();
+
+        var reopeningRequests = await _context.Complaints
+            .Find(c => c.Status == ComplaintStatus.ReopeningRequested)
+            .SortBy(c => c.ReopenRequestedAtUtc)
+            .ToListAsync();
+
+        var recentDecisions = await _context.Complaints
+            .Find(c => c.SupervisorDecisionAtUtc != null)
+            .SortByDescending(c => c.SupervisorDecisionAtUtc)
+            .Limit(20)
+            .ToListAsync();
+
+        var viewModel = new SupervisorReviewQueueViewModel
+        {
+            DisputedComplaints = disputed,
+            ReopeningRequests = reopeningRequests,
+            RecentReviewedDecisions = recentDecisions
+        };
+
+        return View(viewModel);
+    }
+
+    [HttpGet]
     public async Task<IActionResult> Details(string id)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -117,18 +154,7 @@ public class SupervisorController : Controller
             return RedirectToAction(nameof(Transfers));
         }
 
-        // Route hardening: query PublicComplaintId first, ObjectId fallback
-        var complaint = await _context.Complaints
-            .Find(c => c.PublicComplaintId == id)
-            .FirstOrDefaultAsync();
-
-        if (complaint == null && ObjectId.TryParse(id, out _))
-        {
-            complaint = await _context.Complaints
-                .Find(c => c.Id == id)
-                .FirstOrDefaultAsync();
-        }
-
+        var complaint = await FindComplaintSafelyAsync(id);
         if (complaint == null)
         {
             TempData["ErrorMessage"] = "Complaint was not found.";
@@ -140,12 +166,126 @@ public class SupervisorController : Controller
             .SortBy(a => a.TimestampUtc)
             .ToListAsync();
 
+        var evidenceItems = new List<EvidenceItemViewModel>();
+        if (_evidenceService != null)
+        {
+            var evidenceResult = await _evidenceService.GetVisibleEvidenceForComplaintAsync(complaint.Id, User);
+            if (evidenceResult.Success && evidenceResult.Value != null)
+            {
+                evidenceItems = evidenceResult.Value
+                    .Select(e => EvidenceItemViewModel.FromEntity(e, includeStaffAttribution: true))
+                    .ToList();
+            }
+        }
+
         var viewModel = new SupervisorComplaintAuditViewModel
         {
             Complaint = complaint,
-            Timeline = timeline
+            Timeline = timeline,
+            EvidenceItems = evidenceItems
         };
 
         return View(viewModel);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DecideDispute(SupervisorDecisionInputViewModel model)
+    {
+        if (_workflowService == null)
+        {
+            TempData["ErrorMessage"] = "Workflow service unavailable.";
+            return RedirectToAction(nameof(Reviews));
+        }
+
+        var complaint = await FindComplaintSafelyAsync(model.ComplaintId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint was not found.";
+            return RedirectToAction(nameof(Reviews));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            var errMsg = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(errMsg) ? "Please provide a valid decision reason (minimum 10 characters)." : errMsg;
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var result = await _workflowService.ReviewDisputeAsync(
+            new ReviewDisputeInput(complaint.Id, model.Approve, model.DecisionReason),
+            User);
+
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Could not record dispute decision.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] = model.Approve
+            ? $"Dispute approved for {complaint.PublicComplaintId}. Complaint returned to {complaint.AssignedDepartmentName ?? "department"} as Reopened."
+            : $"Dispute rejected for {complaint.PublicComplaintId}. Complaint closed as ResolvedSupervisorUpheld.";
+        return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DecideReopening(SupervisorDecisionInputViewModel model)
+    {
+        if (_workflowService == null)
+        {
+            TempData["ErrorMessage"] = "Workflow service unavailable.";
+            return RedirectToAction(nameof(Reviews));
+        }
+
+        var complaint = await FindComplaintSafelyAsync(model.ComplaintId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint was not found.";
+            return RedirectToAction(nameof(Reviews));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            var errMsg = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(errMsg) ? "Please provide a valid decision reason (minimum 10 characters)." : errMsg;
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var result = await _workflowService.ReviewReopeningAsync(
+            new ReviewReopeningInput(complaint.Id, model.Approve, model.DecisionReason),
+            User);
+
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Could not record reopening decision.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] = model.Approve
+            ? $"Reopening approved for {complaint.PublicComplaintId}. Department must acknowledge Reopened complaint before work resumes."
+            : $"Reopening rejected for {complaint.PublicComplaintId}. Restored to {result.Value!.Status}.";
+        return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+    }
+
+    private async Task<Complaint?> FindComplaintSafelyAsync(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return null;
+        }
+
+        var complaint = await _context.Complaints
+            .Find(c => c.PublicComplaintId == id)
+            .FirstOrDefaultAsync();
+
+        if (complaint == null && ObjectId.TryParse(id, out _))
+        {
+            complaint = await _context.Complaints
+                .Find(c => c.Id == id)
+                .FirstOrDefaultAsync();
+        }
+
+        return complaint;
     }
 }

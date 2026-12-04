@@ -7,8 +7,7 @@ public interface INotificationService
 {
     /// <summary>
     /// Creates persistent in-app notifications for destination Department Officers
-    /// and the owning Citizen when a complaint is transferred.
-    /// Does not notify Supervisors or include private internal notes.
+    /// and the owning Citizen when a complaint is transferred. Never notifies Supervisors.
     /// </summary>
     Task CreateTransferNotificationsAsync(
         Complaint complaint,
@@ -17,22 +16,42 @@ public interface INotificationService
         string toDepartmentName);
 
     /// <summary>
-    /// Retrieves recent notifications targeted at the authenticated user.
+    /// Notifies the owning Citizen that a resolution was submitted and the 7-day review period started.
     /// </summary>
+    Task CreateResolutionSubmittedNotificationAsync(Complaint complaint);
+
+    /// <summary>
+    /// Notifies assigned Department Officers that the Citizen accepted the resolution.
+    /// </summary>
+    Task CreateResolutionAcceptedNotificationAsync(Complaint complaint);
+
+    /// <summary>
+    /// Notifies Supervisors (dispute review required) and assigned Department Officers that a resolution was disputed.
+    /// </summary>
+    Task CreateDisputeNotificationsAsync(Complaint complaint);
+
+    /// <summary>
+    /// Notifies the owning Citizen and assigned Department Officers of the Supervisor's dispute decision.
+    /// </summary>
+    Task CreateDisputeDecisionNotificationsAsync(Complaint complaint, bool approved);
+
+    /// <summary>
+    /// Notifies the owning Citizen and assigned Department Officers of automatic closure after 7 days with no response.
+    /// </summary>
+    Task CreateNoResponseClosureNotificationsAsync(Complaint complaint);
+
+    /// <summary>
+    /// Notifies Supervisors that a Citizen requested reopening of a closed complaint.
+    /// </summary>
+    Task CreateReopeningRequestedNotificationsAsync(Complaint complaint);
+
+    /// <summary>
+    /// Notifies the owning Citizen (and assigned Department Officers if approved) of the Supervisor's reopening decision.
+    /// </summary>
+    Task CreateReopeningDecisionNotificationsAsync(Complaint complaint, bool approved);
+
     Task<List<Notification>> GetUserNotificationsAsync(ClaimsPrincipal user, int limit = 50);
-
-    /// <summary>
-    /// Counts unread notifications for the authenticated user.
-    /// </summary>
     Task<int> GetUnreadCountAsync(ClaimsPrincipal user);
-
-    /// <summary>
-    /// Marks a specific notification as read if owned by or targeted at the authenticated user.
-    /// </summary>
     Task<bool> MarkAsReadAsync(string notificationId, ClaimsPrincipal user);
-
-    /// <summary>
-    /// Marks all unread notifications for the authenticated user as read.
-    /// </summary>
     Task<int> MarkAllAsReadAsync(ClaimsPrincipal user);
 }

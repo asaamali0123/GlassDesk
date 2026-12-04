@@ -11,11 +11,11 @@
             Department Desk &bull; @Model.DepartmentName
         </span>
         <h2>Operational Work Queue</h2>
-        <p style="margin-bottom: 0;">Manage assigned and transferred civic issues, acknowledge incoming complaints, log progress milestones, or transfer misrouted cases.</p>
+        <p style="margin-bottom: 0;">Manage assigned, transferred, and reopened civic issues, acknowledge intake, log progress milestones, upload evidence, and submit resolutions.</p>
     </div>
 
     <!-- Summary Metrics Grid -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
         <div class="card" style="padding: 1rem 1.25rem;">
             <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Total Active</div>
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--text-primary); margin-top: 0.25rem;">@Model.TotalCount</div>
@@ -25,8 +25,12 @@
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-assigned-text); margin-top: 0.25rem;">@Model.VerifiedAssignedCount</div>
         </div>
         <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-transferred-text);">
-            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Transferred In (Pending Ack)</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Transferred In (Ack Needed)</div>
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-transferred-text); margin-top: 0.25rem;">@Model.TransferredCount</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-critical-text);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Reopened (Ack Needed)</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-critical-text); margin-top: 0.25rem;">@Model.ReopenedCount</div>
         </div>
         <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-verification-text);">
             <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">In Progress</div>
@@ -36,23 +40,28 @@
 
     <!-- Filter Buttons -->
     <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;">
-        <a asp-action="Queue" asp-route-filter="" 
-           class="btn @(string.IsNullOrEmpty(Model.CurrentFilter) ? "btn-primary" : "btn-secondary")" 
+        <a asp-action="Queue" asp-route-filter=""
+           class="btn @(string.IsNullOrEmpty(Model.CurrentFilter) ? "btn-primary" : "btn-secondary")"
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
             All Active (@Model.TotalCount)
         </a>
-        <a asp-action="Queue" asp-route-filter="verified" 
-           class="btn @(Model.CurrentFilter == "verified" ? "btn-primary" : "btn-secondary")" 
+        <a asp-action="Queue" asp-route-filter="verified"
+           class="btn @(Model.CurrentFilter == "verified" ? "btn-primary" : "btn-secondary")"
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
-            Verified & Assigned (@Model.VerifiedAssignedCount)
+            Verified &amp; Assigned (@Model.VerifiedAssignedCount)
         </a>
-        <a asp-action="Queue" asp-route-filter="transferred" 
-           class="btn @(Model.CurrentFilter == "transferred" ? "btn-primary" : "btn-secondary")" 
+        <a asp-action="Queue" asp-route-filter="transferred"
+           class="btn @(Model.CurrentFilter == "transferred" ? "btn-primary" : "btn-secondary")"
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
             Transferred In (@Model.TransferredCount)
         </a>
-        <a asp-action="Queue" asp-route-filter="progress" 
-           class="btn @(Model.CurrentFilter == "progress" ? "btn-primary" : "btn-secondary")" 
+        <a asp-action="Queue" asp-route-filter="reopened"
+           class="btn @(Model.CurrentFilter == "reopened" ? "btn-primary" : "btn-secondary")"
+           style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
+            Reopened (@Model.ReopenedCount)
+        </a>
+        <a asp-action="Queue" asp-route-filter="progress"
+           class="btn @(Model.CurrentFilter == "progress" ? "btn-primary" : "btn-secondary")"
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
             In Progress (@Model.InProgressCount)
         </a>
@@ -76,7 +85,7 @@
                 <thead>
                     <tr>
                         <th>Reference ID</th>
-                        <th>Title & Category</th>
+                        <th>Title &amp; Category</th>
                         <th>Area / Locality</th>
                         <th>Priority</th>
                         <th>Status</th>
@@ -98,6 +107,12 @@
                                 {
                                     <div style="font-size: 0.75rem; color: var(--status-transferred-text); margin-top: 0.15rem;">
                                         Transferred from @c.PreviousDepartmentName
+                                    </div>
+                                }
+                                @if (c.Status == ComplaintStatus.Reopened)
+                                {
+                                    <div style="font-size: 0.75rem; color: var(--status-critical-text); margin-top: 0.15rem;">
+                                        Reopened by Supervisor (Reopen #@c.ReopenCount) &bull; Fresh resolution evidence required
                                     </div>
                                 }
                             </td>
@@ -126,10 +141,13 @@
                                 @switch (c.Status)
                                 {
                                     case ComplaintStatus.VerifiedAssigned:
-                                        <span class="badge badge-assigned">Verified & Assigned</span>
+                                        <span class="badge badge-assigned">Verified &amp; Assigned</span>
                                         break;
                                     case ComplaintStatus.Transferred:
                                         <span class="badge badge-transferred">Transferred (Ack Needed)</span>
+                                        break;
+                                    case ComplaintStatus.Reopened:
+                                        <span class="badge badge-critical">Reopened (Ack Needed)</span>
                                         break;
                                     case ComplaintStatus.InProgress:
                                         <span class="badge badge-verification">In Progress</span>

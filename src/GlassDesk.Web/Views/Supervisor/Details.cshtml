@@ -5,16 +5,19 @@
 }
 
 <div style="max-width: 900px; margin: 1.5rem auto;">
-    <div style="margin-bottom: 1rem;">
+    <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;">
+        <a asp-action="Reviews" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
+            &larr; Back to Disputes &amp; Reopenings
+        </a>
         <a asp-action="Transfers" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
-            &larr; Back to Transfer Oversight
+            Transfer Oversight
         </a>
     </div>
 
     <div class="card" style="margin-bottom: 1.5rem;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
             <div>
-                <span class="role-badge" style="margin-bottom: 0.4rem; display: inline-block;">Read-Only Supervisory Audit</span>
+                <span class="role-badge" style="margin-bottom: 0.4rem; display: inline-block;">Supervisory Oversight &amp; Audit</span>
                 <div style="font-family: monospace; font-size: 1rem; color: var(--brand-primary); font-weight: 700;">
                     @Model.Complaint.PublicComplaintId
                 </div>
@@ -39,8 +42,21 @@
                         case ComplaintStatus.InProgress:
                             <span class="badge badge-verification">In Progress</span>
                             break;
+                        case ComplaintStatus.AwaitingCitizenReview:
+                            <span class="badge badge-assigned">Awaiting Citizen Review</span>
+                            break;
+                        case ComplaintStatus.Disputed:
+                            <span class="badge badge-critical">Disputed</span>
+                            break;
+                        case ComplaintStatus.ReopeningRequested:
+                            <span class="badge badge-verification">Reopening Requested</span>
+                            break;
+                        case ComplaintStatus.Reopened:
+                            <span class="badge badge-critical">Reopened</span>
+                            break;
                         case ComplaintStatus.ResolvedCitizenConfirmed:
-                            <span class="badge badge-resolved">Resolved</span>
+                        case ComplaintStatus.ResolvedSupervisorUpheld:
+                            <span class="badge badge-resolved">@Model.Complaint.Status</span>
                             break;
                         default:
                             <span class="badge badge-submitted">@Model.Complaint.Status</span>
@@ -60,10 +76,95 @@
         </div>
 
         <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
-            <h4 style="margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Description</h4>
+            <h4 style="margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Original Complaint Description</h4>
             <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0;">@Model.Complaint.Description</p>
         </div>
+
+        @if (!string.IsNullOrEmpty(Model.Complaint.ResolutionSummary))
+        {
+            <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+                <h4 style="margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Department Officer Resolution Summary</h4>
+                <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0.25rem;">@Model.Complaint.ResolutionSummary</p>
+                <div style="font-size: 0.78rem; color: var(--text-muted);">
+                    Submitted by @(Model.Complaint.ResolvedByName ?? "Officer") on @Model.Complaint.ResolutionSubmittedAtUtc?.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                </div>
+            </div>
+        }
     </div>
+
+    <!-- Supervisory Dispute Review Action Card -->
+    @if (Model.Complaint.Status == ComplaintStatus.Disputed)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-critical-text);">
+            <div class="card-header">
+                <h3>Supervisor Dispute Review Required</h3>
+                <p style="margin-bottom: 0;">
+                    Citizen disputed the resolution on @Model.Complaint.DisputedAtUtc?.ToLocalTime().ToString("MMM dd, yyyy HH:mm").
+                </p>
+            </div>
+
+            <div class="card" style="background-color: var(--bg-surface-elevated); padding: 0.85rem 1rem; margin-bottom: 1rem;">
+                <strong style="color: #fb7185;">Citizen Dispute Reason:</strong>
+                <p style="margin: 0.3rem 0 0; color: var(--text-primary);">@Model.Complaint.DisputeReason</p>
+            </div>
+
+            <form asp-action="DecideDispute" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ComplaintId" value="@Model.Complaint.Id" />
+
+                <div class="form-group">
+                    <label for="disputeDecisionReason" class="form-label">Mandatory Supervisory Decision Reason (Min 10 chars)</label>
+                    <textarea id="disputeDecisionReason" name="DecisionReason" rows="3" class="form-control" minlength="10" maxlength="1500" required placeholder="Document your findings from the complaint, resolution summary, evidence, and dispute reason..."></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+                    <button type="submit" name="Approve" value="false" class="btn btn-secondary" style="border-color: #10b981; color: #34d399;">
+                        ✓ Reject Dispute (Uphold Resolution &rarr; ResolvedSupervisorUpheld)
+                    </button>
+                    <button type="submit" name="Approve" value="true" class="btn btn-danger">
+                        ↻ Approve Dispute (Reopen for Department Rework)
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <!-- Supervisory Reopening Request Action Card -->
+    @if (Model.Complaint.Status == ComplaintStatus.ReopeningRequested)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-verification-text);">
+            <div class="card-header">
+                <h3>Supervisor Reopening Review Required</h3>
+                <p style="margin-bottom: 0;">
+                    Citizen requested reopening from prior closed status <strong>@(Model.Complaint.PreviousClosedStatus?.ToString() ?? "Closed")</strong> on @Model.Complaint.ReopenRequestedAtUtc?.ToLocalTime().ToString("MMM dd, yyyy HH:mm").
+                </p>
+            </div>
+
+            <div class="card" style="background-color: var(--bg-surface-elevated); padding: 0.85rem 1rem; margin-bottom: 1rem;">
+                <strong style="color: #fbbf24;">Citizen Reopening Reason:</strong>
+                <p style="margin: 0.3rem 0 0; color: var(--text-primary);">@Model.Complaint.ReopenReason</p>
+            </div>
+
+            <form asp-action="DecideReopening" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ComplaintId" value="@Model.Complaint.Id" />
+
+                <div class="form-group">
+                    <label for="reopenDecisionReason" class="form-label">Mandatory Supervisory Decision Reason (Min 10 chars)</label>
+                    <textarea id="reopenDecisionReason" name="DecisionReason" rows="3" class="form-control" minlength="10" maxlength="1500" required placeholder="Explain why reopening is approved or rejected..."></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+                    <button type="submit" name="Approve" value="false" class="btn btn-secondary">
+                        ✕ Reject Reopening (Restore @(Model.Complaint.PreviousClosedStatus?.ToString() ?? "Closed"))
+                    </button>
+                    <button type="submit" name="Approve" value="true" class="btn btn-primary">
+                        ↻ Approve Reopening (Return to Department as Reopened)
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
 
     <!-- Read-Only Protected Evidence Oversight -->
     <div class="card" style="margin-bottom: 1.5rem;">
@@ -124,6 +225,7 @@
         }
     </div>
 
+    <!-- Immutable History -->
     <div class="card">
         <h3 style="margin-bottom: 1rem; font-size: 1.15rem;">Complete Immutable Action History</h3>
 

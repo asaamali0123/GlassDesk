@@ -6,15 +6,21 @@
     ViewData["Title"] = $"Complaint {Model.PublicComplaintId}";
     var timeline = ViewBag.Timeline as List<ComplaintAction> ?? new List<ComplaintAction>();
     var evidenceItems = ViewBag.EvidenceItems as List<EvidenceItemViewModel> ?? new List<EvidenceItemViewModel>();
+    var existingFeedback = ViewBag.ExistingFeedback as ComplaintFeedback;
+
     bool canCitizenUpload = Model.Status == ComplaintStatus.Submitted
         || Model.Status == ComplaintStatus.UnderVerification
         || Model.Status == ComplaintStatus.VerifiedAssigned
         || Model.Status == ComplaintStatus.Transferred
+        || Model.Status == ComplaintStatus.Reopened
         || Model.Status == ComplaintStatus.InProgress;
+
+    bool isClosedOutcome = Model.Status == ComplaintStatus.ResolvedCitizenConfirmed
+        || Model.Status == ComplaintStatus.ClosedNoCitizenResponse
+        || Model.Status == ComplaintStatus.ResolvedSupervisorUpheld;
 }
 
 <div style="max-width: 900px; margin: 1.5rem auto;">
-    <!-- Breadcrumb & Back Link -->
     <div style="margin-bottom: 1rem;">
         <a asp-action="MyComplaints" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
             &larr; Back to My Complaints
@@ -55,8 +61,26 @@
                         case ComplaintStatus.InProgress:
                             <span class="badge badge-verification" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">In Progress</span>
                             break;
+                        case ComplaintStatus.AwaitingCitizenReview:
+                            <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Awaiting Citizen Review</span>
+                            break;
+                        case ComplaintStatus.Disputed:
+                            <span class="badge badge-critical" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Disputed (Supervisor Review)</span>
+                            break;
                         case ComplaintStatus.ResolvedCitizenConfirmed:
-                            <span class="badge badge-resolved" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Resolved</span>
+                            <span class="badge badge-resolved" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Resolved (Confirmed)</span>
+                            break;
+                        case ComplaintStatus.ClosedNoCitizenResponse:
+                            <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Closed (No Citizen Response)</span>
+                            break;
+                        case ComplaintStatus.ResolvedSupervisorUpheld:
+                            <span class="badge badge-resolved" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Resolved (Supervisor Upheld)</span>
+                            break;
+                        case ComplaintStatus.ReopeningRequested:
+                            <span class="badge badge-verification" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Reopening Requested</span>
+                            break;
+                        case ComplaintStatus.Reopened:
+                            <span class="badge badge-critical" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Reopened</span>
                             break;
                         default:
                             <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">@Model.Status</span>
@@ -95,6 +119,167 @@
             </div>
         }
     </div>
+
+    <!-- 7-Day Citizen Resolution Review Workspace -->
+    @if (Model.Status == ComplaintStatus.AwaitingCitizenReview)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--brand-primary);">
+            <div class="card-header">
+                <h3>Department Resolution Submitted — Your Review Required</h3>
+                <p style="margin-bottom: 0;">
+                    Please review the department's resolution summary and attached <strong>Resolution Evidence</strong> below.
+                    @if (Model.ReviewDeadlineUtc.HasValue)
+                    {
+                        <span style="display: block; margin-top: 0.35rem; color: var(--status-verification-text);">
+                            <strong>7-Day Review Deadline:</strong> @Model.ReviewDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                            (@Model.ReviewDeadlineUtc.Value.ToString("yyyy-MM-dd HH:mm") UTC). If no response is recorded by then, the complaint will close automatically.
+                        </span>
+                    }
+                </p>
+            </div>
+
+            <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem; margin-bottom: 1.25rem;">
+                <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.35rem;">Department Resolution Summary</div>
+                <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0;">@Model.ResolutionSummary</p>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
+                <!-- Accept Resolution -->
+                <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid #10b981;">
+                    <h4 style="margin-bottom: 0.35rem; color: #34d399;">Accept &amp; Confirm Resolution</h4>
+                    <p style="font-size: 0.85rem; color: var(--text-secondary);">Confirm the issue has been satisfactorily resolved and close the complaint.</p>
+                    <form asp-action="AcceptResolution" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="complaintId" value="@Model.Id" />
+                        <div class="form-group">
+                            <label for="acceptNote" class="form-label">Confirmation Note (Optional)</label>
+                            <textarea id="acceptNote" name="note" rows="2" class="form-control" maxlength="1000" placeholder="Optional confirmation note..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%; background-color: #10b981; border-color: #10b981;">
+                            ✓ Accept Resolution
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Dispute Resolution -->
+                <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid #ef4444;">
+                    <h4 style="margin-bottom: 0.35rem; color: #fb7185;">Dispute Resolution</h4>
+                    <p style="font-size: 0.85rem; color: var(--text-secondary);">If the problem remains unresolved or evidence is insufficient, escalate to a Supervisor.</p>
+                    <form asp-action="DisputeResolution" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="ComplaintId" value="@Model.Id" />
+                        <div class="form-group">
+                            <label for="disputeReason" class="form-label">Mandatory Dispute Reason (Min 10 chars)</label>
+                            <textarea id="disputeReason" name="DisputeReason" rows="2" class="form-control" minlength="10" maxlength="1500" required placeholder="Explain clearly why the resolution is inadequate..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-danger" style="width: 100%;">
+                            ✕ Dispute Resolution &amp; Escalate
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(Model.ResolutionSummary))
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 3px solid var(--status-resolved-text);">
+            <h4 style="margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Latest Department Resolution Summary</h4>
+            <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0.4rem;">@Model.ResolutionSummary</p>
+            @if (Model.Status == ComplaintStatus.Disputed && !string.IsNullOrEmpty(Model.DisputeReason))
+            {
+                <div style="margin-top: 0.75rem; font-size: 0.85rem; color: #fb7185;">
+                    <strong>Your Dispute Reason (Under Supervisor Review):</strong> "@Model.DisputeReason"
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(Model.SupervisorDecisionReason))
+            {
+                <div style="margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-secondary);">
+                    <strong>Supervisor Review Decision:</strong> "@Model.SupervisorDecisionReason"
+                </div>
+            }
+        </div>
+    }
+
+    <!-- Reopening Request & Private Citizen Feedback (Closed Complaints Only) -->
+    @if (isClosedOutcome)
+    {
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem;">
+            <!-- Reopening Request Card -->
+            <div class="card" style="border-left: 4px solid var(--status-verification-text);">
+                <h3 style="font-size: 1.05rem; margin-bottom: 0.35rem;">Request Complaint Reopening</h3>
+                <p style="font-size: 0.85rem; color: var(--text-secondary);">
+                    If the issue recurs or was closed without response, submit a reopening request for Supervisor review. All history and evidence remain preserved.
+                </p>
+                <form asp-action="RequestReopening" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ComplaintId" value="@Model.Id" />
+                    <div class="form-group">
+                        <label for="reopenReason" class="form-label">Mandatory Reopening Reason (Min 10 chars)</label>
+                        <textarea id="reopenReason" name="ReopenReason" rows="3" class="form-control" minlength="10" maxlength="1500" required placeholder="Explain why this closed complaint should be reopened..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-secondary" style="width: 100%; border-color: var(--status-verification-text); color: var(--status-verification-text);">
+                        ↻ Request Reopening
+                    </button>
+                </form>
+            </div>
+
+            <!-- Private Citizen Feedback Card -->
+            <div class="card" style="border-left: 4px solid var(--brand-primary);">
+                <h3 style="font-size: 1.05rem; margin-bottom: 0.35rem;">Citizen Satisfaction Feedback (Private)</h3>
+                @if (existingFeedback != null)
+                {
+                    <div style="padding: 0.85rem; background-color: var(--bg-surface-elevated); border-radius: var(--radius-sm);">
+                        <div style="font-weight: 600; color: var(--brand-primary); margin-bottom: 0.35rem;">
+                            Your Rating: @existingFeedback.Rating / 5 ★
+                        </div>
+                        @if (!string.IsNullOrEmpty(existingFeedback.Comment))
+                        {
+                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.35rem;">"@existingFeedback.Comment"</p>
+                        }
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">
+                            Submitted privately on @existingFeedback.SubmittedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm"). Only aggregate statistics are shared publicly.
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <p style="font-size: 0.85rem; color: var(--text-secondary);">
+                        Rate your resolution experience (1–5 stars). Individual comments remain strictly private.
+                    </p>
+                    <form asp-action="SubmitFeedback" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="ComplaintId" value="@Model.Id" />
+                        <div class="form-group">
+                            <label for="feedbackRating" class="form-label">Star Rating</label>
+                            <select id="feedbackRating" name="Rating" class="form-select">
+                                <option value="5">★★★★★ (5 - Very Satisfied)</option>
+                                <option value="4">★★★★☆ (4 - Satisfied)</option>
+                                <option value="3">★★★☆☆ (3 - Neutral)</option>
+                                <option value="2">★★☆☆☆ (2 - Dissatisfied)</option>
+                                <option value="1">★☆☆☆☆ (1 - Very Dissatisfied)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="feedbackComment" class="form-label">Optional Private Comment</label>
+                            <textarea id="feedbackComment" name="Comment" rows="2" class="form-control" maxlength="1000" placeholder="Share optional private feedback..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%;">
+                            Submit Private Feedback
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+    else if (Model.Status == ComplaintStatus.ReopeningRequested)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-verification-text); background-color: var(--bg-surface-elevated); padding: 1rem 1.25rem;">
+            <strong style="color: var(--status-verification-text);">Reopening Request Pending Supervisor Review</strong>
+            <p style="margin: 0.35rem 0 0; font-size: 0.85rem; color: var(--text-secondary);">
+                Reason submitted: "@Model.ReopenReason"
+            </p>
+        </div>
+    }
 
     <!-- Protected Supporting Evidence Card -->
     <div class="card" style="margin-bottom: 1.5rem;">
@@ -191,7 +376,6 @@
                 @foreach (var action in timeline)
                 {
                     <div style="position: relative; margin-bottom: 1.5rem;">
-                        <!-- Timeline Dot -->
                         <div style="position: absolute; left: -1.95rem; top: 0.15rem; width: 12px; height: 12px; border-radius: 50%; background-color: var(--brand-primary); border: 2px solid var(--bg-surface);"></div>
 
                         <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem;">

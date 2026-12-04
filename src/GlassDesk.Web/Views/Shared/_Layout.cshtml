@@ -3,7 +3,7 @@
 @{
     int unreadNotifications = 0;
     bool showNotificationsBell = User.Identity?.IsAuthenticated == true
-        && (User.IsInRole("Citizen") || User.IsInRole("DepartmentOfficer"));
+        && (User.IsInRole("Citizen") || User.IsInRole("DepartmentOfficer") || User.IsInRole("Supervisor"));
     if (showNotificationsBell)
     {
         unreadNotifications = await NotificationService.GetUnreadCountAsync(User);
@@ -59,7 +59,8 @@
                     }
                     @if (User.IsInRole("Supervisor"))
                     {
-                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Transfers">Supervisor Oversight</a></li>
+                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Reviews">Disputes &amp; Reopenings</a></li>
+                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Transfers">Transfer Oversight</a></li>
                     }
                     @if (User.IsInRole("Administrator"))
                     {
@@ -142,7 +143,7 @@
             <div>
                 <strong>Glass Desk</strong> — <em>Report It. Track It. Resolve It.</em>
                 <div style="font-size: 0.75rem; margin-top: 0.25rem;">
-                    Software Engineering • Data Structures & Algorithms • Computer Networking
+                    Software Engineering • Data Structures &amp; Algorithms • Computer Networking
                 </div>
             </div>
             <div>
@@ -184,3 +185,10 @@
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
+```
+
+---
+
+### 30. `src/GlassDesk.Web/Views/Home/Index.cshtml` (Modified — Complete Replacement)
+```razor
+@model GlassDesk.Web.Models.ViewModels.HomeDashboardViewModel

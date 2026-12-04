@@ -1,0 +1,166 @@
+﻿@model GlassDesk.Web.Models.ViewModels.SupervisorReviewQueueViewModel
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = "Supervisor Oversight - Disputes & Reopening Requests";
+}
+<div style="margin-bottom: 2rem;">
+    <div style="margin-bottom: 1.5rem;">
+        <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
+            Supervisory Review Desk
+        </span>
+        <h2>Disputes &amp; Reopening Requests</h2>
+        <p style="margin-bottom: 0;">Review disputed resolutions and post-closure reopening requests with mandatory documented decisions.</p>
+    </div>
+    <!-- Summary Cards -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-critical-text);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Disputed Resolutions</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-critical-text); margin-top: 0.25rem;">@Model.DisputedComplaints.Count</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-verification-text);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Pending Reopening Requests</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-verification-text); margin-top: 0.25rem;">@Model.ReopeningRequests.Count</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--brand-primary);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Recent Decisions Recorded</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--brand-primary); margin-top: 0.25rem;">@Model.RecentReviewedDecisions.Count</div>
+        </div>
+    </div>
+    <!-- Disputed Complaints -->
+    <div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem;">
+        <div class="card-header">
+            <h3 style="margin-bottom: 0.2rem;">Disputed Resolutions Awaiting Decision</h3>
+            <p style="margin-bottom: 0; font-size: 0.85rem;">Approve to reopen for department rework, or reject to uphold the original resolution.</p>
+        </div>
+        @if (!Model.DisputedComplaints.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0;">No disputed resolutions pending supervisory review.</p>
+        }
+        else
+        {
+            <div style="overflow-x: auto;">
+                <table class="data-table" style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Reference ID</th>
+                            <th>Title &amp; Department</th>
+                            <th>Citizen Dispute Reason</th>
+                            <th>Disputed At</th>
+                            <th style="text-align: right;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.DisputedComplaints)
+                        {
+                            <tr>
+                                <td style="font-family: monospace; font-weight: 600; color: var(--brand-primary);">@c.PublicComplaintId</td>
+                                <td>
+                                    <div style="font-weight: 600;">@c.Title</div>
+                                    <div style="font-size: 0.8rem; color: var(--text-muted);">@(c.AssignedDepartmentName ?? "Unassigned")</div>
+                                </td>
+                                <td style="font-size: 0.85rem; max-width: 340px;">@c.DisputeReason</td>
+                                <td style="font-size: 0.8rem; color: var(--text-muted);">@(c.DisputedAtUtc.HasValue ? c.DisputedAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm") : "-")</td>
+                                <td style="text-align: right;">
+                                    <a asp-action="Details" asp-route-id="@c.PublicComplaintId" class="btn btn-primary" style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
+                                        Review Dispute &rarr;
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    <!-- Reopening Requests -->
+    <div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem;">
+        <div class="card-header">
+            <h3 style="margin-bottom: 0.2rem;">Reopening Requests Awaiting Decision</h3>
+            <p style="margin-bottom: 0; font-size: 0.85rem;">Approve to reopen for department acknowledgment, or reject to restore the previous closed outcome.</p>
+        </div>
+        @if (!Model.ReopeningRequests.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0;">No reopening requests pending supervisory review.</p>
+        }
+        else
+        {
+            <div style="overflow-x: auto;">
+                <table class="data-table" style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Reference ID</th>
+                            <th>Title &amp; Prior Outcome</th>
+                            <th>Citizen Reopening Reason</th>
+                            <th>Requested At</th>
+                            <th style="text-align: right;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.ReopeningRequests)
+                        {
+                            <tr>
+                                <td style="font-family: monospace; font-weight: 600; color: var(--brand-primary);">@c.PublicComplaintId</td>
+                                <td>
+                                    <div style="font-weight: 600;">@c.Title</div>
+                                    <div style="font-size: 0.8rem; color: var(--text-muted);">
+                                        @(c.AssignedDepartmentName ?? "Unassigned") &bull; Prior: @(c.PreviousClosedStatus?.ToString() ?? "Closed")
+                                    </div>
+                                </td>
+                                <td style="font-size: 0.85rem; max-width: 340px;">@c.ReopenReason</td>
+                                <td style="font-size: 0.8rem; color: var(--text-muted);">@(c.ReopenRequestedAtUtc.HasValue ? c.ReopenRequestedAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm") : "-")</td>
+                                <td style="text-align: right;">
+                                    <a asp-action="Details" asp-route-id="@c.PublicComplaintId" class="btn btn-primary" style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
+                                        Review Request &rarr;
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    <!-- Recent Supervisor Decisions -->
+    <div class="card" style="padding: 1.25rem;">
+        <div class="card-header">
+            <h3 style="margin-bottom: 0.2rem;">Recent Supervisory Decisions</h3>
+            <p style="margin-bottom: 0; font-size: 0.85rem;">Audit trail of completed dispute and reopening determinations.</p>
+        </div>
+        @if (!Model.RecentReviewedDecisions.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0;">No supervisory decisions recorded yet.</p>
+        }
+        else
+        {
+            <div style="overflow-x: auto;">
+                <table class="data-table" style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Reference ID</th>
+                            <th>Current Status</th>
+                            <th>Supervisor Decision Reason</th>
+                            <th>Decided At</th>
+                            <th style="text-align: right;">Inspect</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.RecentReviewedDecisions)
+                        {
+                            <tr>
+                                <td style="font-family: monospace; font-weight: 600; color: var(--brand-primary);">@c.PublicComplaintId</td>
+                                <td><span class="badge badge-assigned">@c.Status</span></td>
+                                <td style="font-size: 0.85rem; max-width: 380px;">@c.SupervisorDecisionReason</td>
+                                <td style="font-size: 0.8rem; color: var(--text-muted);">@(c.SupervisorDecisionAtUtc.HasValue ? c.SupervisorDecisionAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm") : "-")</td>
+                                <td style="text-align: right;">
+                                    <a asp-action="Details" asp-route-id="@c.PublicComplaintId" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
+                                        Details &rarr;
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

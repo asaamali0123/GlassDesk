@@ -48,6 +48,7 @@ public class DepartmentController : Controller
         {
             ComplaintStatus.VerifiedAssigned,
             ComplaintStatus.Transferred,
+            ComplaintStatus.Reopened,
             ComplaintStatus.InProgress
         };
 
@@ -67,6 +68,7 @@ public class DepartmentController : Controller
         {
             "verified" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.VerifiedAssigned).ToList(),
             "transferred" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Transferred).ToList(),
+            "reopened" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Reopened).ToList(),
             "progress" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.InProgress).ToList(),
             _ => allActiveComplaints
         };
@@ -80,6 +82,7 @@ public class DepartmentController : Controller
             AllActiveCount = allActiveComplaints.Count,
             VerifiedAssignedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.VerifiedAssigned),
             TransferredCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Transferred),
+            ReopenedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Reopened),
             InProgressCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.InProgress)
         };
 
@@ -144,6 +147,46 @@ public class DepartmentController : Controller
 
         TempData["SuccessMessage"] = "Progress update successfully logged on the timeline.";
         return RedirectToAction(nameof(Details), new { id = result.Value!.PublicComplaintId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitResolution(SubmitResolutionViewModel model)
+    {
+        var departmentId = User.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            TempData["ErrorMessage"] = "Unauthorized: No department assignment found for your staff account.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        var complaint = await FindOwnedComplaintSafelyAsync(model.ComplaintId, departmentId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to submit resolution.";
+            return RedirectToAction(nameof(Queue));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            var errMsg = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(errMsg) ? "Please provide a valid resolution summary (minimum 10 characters)." : errMsg;
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var result = await _workflowService.SubmitResolutionAsync(
+            new SubmitResolutionInput(complaint.Id, model.ResolutionSummary, model.InternalNotes),
+            User);
+
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Resolution submission failed.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] =
+            $"Resolution submitted for {result.Value!.PublicComplaintId}. Citizen 7-day review window is active until {result.Value.ReviewDeadlineUtc:MMM dd, yyyy HH:mm} UTC.";
+        return RedirectToAction(nameof(Details), new { id = result.Value.PublicComplaintId });
     }
 
     [HttpPost]
@@ -307,7 +350,10 @@ public class DepartmentController : Controller
                     .ToList();
             }
 
-            var resValidation = await _evidenceService.ValidateResolutionEvidenceExistsAsync(complaint.Id, departmentId);
+            var resValidation = await _evidenceService.ValidateResolutionEvidenceExistsAsync(
+                complaint.Id,
+                departmentId,
+                complaint.ReopenedAtUtc);
             hasValidResolutionEvidence = resValidation.HasValidResolutionEvidence;
         }
 
@@ -316,6 +362,11 @@ public class DepartmentController : Controller
             Complaint = complaint,
             Timeline = timeline,
             ProgressModel = progressModel ?? new AddProgressUpdateViewModel
+            {
+                ComplaintId = complaint.Id,
+                PublicComplaintId = complaint.PublicComplaintId
+            },
+            ResolutionModel = new SubmitResolutionViewModel
             {
                 ComplaintId = complaint.Id,
                 PublicComplaintId = complaint.PublicComplaintId

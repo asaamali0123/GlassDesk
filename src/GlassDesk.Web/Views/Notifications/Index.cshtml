@@ -6,6 +6,7 @@
     int unreadCount = ViewBag.UnreadCount is int count ? count : 0;
     bool isDepartmentOfficer = User.IsInRole("DepartmentOfficer");
     bool isCitizen = User.IsInRole("Citizen");
+    bool isSupervisor = User.IsInRole("Supervisor");
 }
 
 <div style="max-width: 900px; margin: 1.5rem auto;">
@@ -41,7 +42,7 @@
             <div style="font-size: 2.75rem; margin-bottom: 0.75rem;">🔔</div>
             <h3>No Notifications Yet</h3>
             <p style="max-width: 440px; margin: 0 auto; color: var(--text-muted);">
-                When a complaint is transferred to your department or rerouted, notifications will appear here.
+                Workflow alerts for transfers, resolutions, disputes, closures, and reopening requests will appear here.
             </p>
         </div>
     }
@@ -88,6 +89,12 @@
                                 {
                                     <a asp-controller="Citizen" asp-action="Details" asp-route-id="@n.PublicComplaintId" class="btn btn-primary" style="padding: 0.35rem 0.8rem; font-size: 0.8rem;">
                                         Track Complaint &rarr;
+                                    </a>
+                                }
+                                else if (isSupervisor)
+                                {
+                                    <a asp-controller="Supervisor" asp-action="Details" asp-route-id="@n.PublicComplaintId" class="btn btn-primary" style="padding: 0.35rem 0.8rem; font-size: 0.8rem;">
+                                        Review Case &rarr;
                                     </a>
                                 }
                             }
