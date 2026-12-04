@@ -1,0 +1,500 @@
+﻿@model GlassDesk.Web.Models.ViewModels.DepartmentComplaintDetailViewModel
+@using GlassDesk.Web.Domain.Entities
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = $"Manage Complaint {Model.Complaint.PublicComplaintId}";
+    bool canAcknowledge = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned
+        || Model.Complaint.Status == ComplaintStatus.Transferred
+        || Model.Complaint.Status == ComplaintStatus.Reopened;
+    bool canTransfer = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned
+        || Model.Complaint.Status == ComplaintStatus.InProgress;
+    bool canUploadEvidence = Model.Complaint.Status == ComplaintStatus.VerifiedAssigned
+        || Model.Complaint.Status == ComplaintStatus.InProgress;
+    bool canSubmitResolution = Model.Complaint.Status == ComplaintStatus.InProgress;
+}
+
+<div style="max-width: 900px; margin: 1.5rem auto;">
+    <!-- Back link -->
+    <div style="margin-bottom: 1rem;">
+        <a asp-action="Queue" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
+            &larr; Back to Work Queue
+        </a>
+    </div>
+
+    <!-- Complaint Header Card -->
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <span style="font-family: monospace; font-size: 1rem; color: var(--brand-primary); font-weight: 700;">
+                    @Model.Complaint.PublicComplaintId
+                </span>
+                <h2 style="margin: 0.35rem 0 0.5rem 0;">@Model.Complaint.Title</h2>
+                <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                    Category: <strong style="color: var(--text-primary);">@Model.Complaint.CategoryName</strong> &bull;
+                    Locality: <strong style="color: var(--text-primary);">@Model.Complaint.ApproximateArea</strong> &bull;
+                    Submitted: @Model.Complaint.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                </div>
+            </div>
+
+            <div style="text-align: right;">
+                <div style="margin-bottom: 0.5rem;">
+                    @switch (Model.Complaint.Status)
+                    {
+                        case ComplaintStatus.VerifiedAssigned:
+                            <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Verified &amp; Assigned</span>
+                            break;
+                        case ComplaintStatus.Transferred:
+                            <span class="badge badge-transferred" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Transferred (Awaiting Ack)</span>
+                            break;
+                        case ComplaintStatus.Reopened:
+                            <span class="badge badge-critical" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Reopened (Awaiting Ack)</span>
+                            break;
+                        case ComplaintStatus.InProgress:
+                            <span class="badge badge-verification" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">In Progress</span>
+                            break;
+                        case ComplaintStatus.AwaitingCitizenReview:
+                            <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Awaiting Citizen Review</span>
+                            break;
+                        case ComplaintStatus.Disputed:
+                            <span class="badge badge-critical" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Disputed</span>
+                            break;
+                        case ComplaintStatus.ResolvedCitizenConfirmed:
+                            <span class="badge badge-resolved" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Resolved (Citizen Confirmed)</span>
+                            break;
+                        case ComplaintStatus.ClosedNoCitizenResponse:
+                            <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Closed (No Citizen Response)</span>
+                            break;
+                        case ComplaintStatus.ResolvedSupervisorUpheld:
+                            <span class="badge badge-resolved" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Resolved (Supervisor Upheld)</span>
+                            break;
+                        default:
+                            <span class="badge badge-submitted" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">@Model.Complaint.Status</span>
+                            break;
+                    }
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">
+                    Assigned: <strong style="color: var(--text-primary);">@(Model.Complaint.AssignedDepartmentName ?? "Unassigned")</strong>
+                </div>
+                @if (Model.Complaint.TransferCount > 0 && !string.IsNullOrEmpty(Model.Complaint.PreviousDepartmentName))
+                {
+                    <div style="font-size: 0.75rem; color: var(--status-transferred-text); margin-top: 0.2rem;">
+                        Previous Dept: @Model.Complaint.PreviousDepartmentName (Transfers: @Model.Complaint.TransferCount)
+                    </div>
+                }
+                @if (Model.Complaint.ReopenCount > 0)
+                {
+                    <div style="font-size: 0.75rem; color: var(--status-critical-text); margin-top: 0.2rem;">
+                        Reopen Cycles: @Model.Complaint.ReopenCount
+                    </div>
+                }
+                @if (Model.Complaint.AcknowledgedAtUtc.HasValue)
+                {
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">
+                        Acknowledged: @Model.Complaint.AcknowledgedAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+            <h4 style="margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Citizen Description</h4>
+            <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0;">@Model.Complaint.Description</p>
+        </div>
+
+        @if (Model.Complaint.OfficialPriority.HasValue)
+        {
+            <div class="card" style="margin-top: 1.25rem; background-color: var(--bg-surface-elevated); border-left: 3px solid var(--brand-primary); padding: 0.75rem 1rem; font-size: 0.85rem;">
+                <strong style="color: var(--text-primary);">Official Priority:</strong>
+                <span class="badge @(Model.Complaint.OfficialPriority == PriorityLevel.Critical ? "badge-critical" : "badge-assigned")" style="margin: 0 0.5rem;">
+                    @Model.Complaint.OfficialPriority.Value
+                </span>
+                <span style="color: var(--text-secondary);">Reason: "@Model.Complaint.PriorityReason"</span>
+            </div>
+        }
+
+        @if (Model.Complaint.ReopenedAtUtc.HasValue && !string.IsNullOrEmpty(Model.Complaint.SupervisorDecisionReason))
+        {
+            <div class="card" style="margin-top: 1rem; background-color: var(--bg-surface-elevated); border-left: 3px solid var(--status-critical-text); padding: 0.75rem 1rem; font-size: 0.85rem;">
+                <strong style="color: var(--status-critical-text);">Supervisory Reopen / Dispute Directive:</strong>
+                <span style="color: var(--text-primary); margin-left: 0.35rem;">"@Model.Complaint.SupervisorDecisionReason"</span>
+                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">
+                    Fresh resolution evidence uploaded after @Model.Complaint.ReopenedAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm") is required before submitting a new resolution.
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Operational Action Workspace -->
+    @if (canAcknowledge)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--brand-primary);">
+            <div class="card-header">
+                <h3>
+                    @(Model.Complaint.Status == ComplaintStatus.Transferred
+                        ? "Acknowledge Transferred Complaint"
+                        : Model.Complaint.Status == ComplaintStatus.Reopened
+                            ? "Acknowledge Reopened Complaint"
+                            : "Acknowledge Complaint Intake")
+                </h3>
+                <p style="margin-bottom: 0;">
+                    @if (Model.Complaint.Status == ComplaintStatus.Transferred)
+                    {
+                        <span>
+                            This complaint was transferred from <strong>@(Model.Complaint.PreviousDepartmentName ?? "another department")</strong>. Acknowledge receipt to transition status from <strong>Transferred</strong> to <strong>InProgress</strong> and record a fresh acknowledgment timestamp.
+                        </span>
+                    }
+                    else if (Model.Complaint.Status == ComplaintStatus.Reopened)
+                    {
+                        <span>
+                            This complaint was reopened by Supervisory review. Acknowledge intake to transition status from <strong>Reopened</strong> to <strong>InProgress</strong> before logging progress, uploading fresh resolution evidence, or submitting a new resolution.
+                        </span>
+                    }
+                    else
+                    {
+                        <span>
+                            Acknowledge receipt of this complaint for your department. This advances the workflow from <strong>VerifiedAssigned</strong> to <strong>InProgress</strong> and stamps the official acknowledgment timestamp.
+                        </span>
+                    }
+                </p>
+            </div>
+
+            <form asp-action="Acknowledge" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Complaint.PublicComplaintId" />
+
+                <div class="form-group">
+                    <label for="acknowledgeNotes" class="form-label">Intake &amp; Operational Notes (Optional - Staff Only)</label>
+                    <textarea id="acknowledgeNotes" name="notes" rows="3" class="form-control" placeholder="e.g. Work order #402 dispatched to field team for on-site assessment..."></textarea>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                        Notes entered here are stored in staff-only internal notes and hidden from citizens.
+                    </span>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; margin-top: 1rem;">
+                    <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.5rem;">
+                        ✓ Acknowledge Complaint &amp; Begin Work
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
+    else if (Model.Complaint.Status == ComplaintStatus.InProgress)
+    {
+        <!-- Progress Update Box -->
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid #10b981;">
+            <div class="card-header">
+                <h3>Log Operational Progress Update</h3>
+                <p style="margin-bottom: 0;">
+                    Post an interim progress update for this active issue. The complaint remains <strong>InProgress</strong> while keeping citizens and staff informed.
+                </p>
+            </div>
+
+            <form asp-action="AddProgress" method="post" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="ProgressModel.ComplaintId" value="@Model.Complaint.Id" />
+                <input type="hidden" asp-for="ProgressModel.PublicComplaintId" value="@Model.Complaint.PublicComplaintId" />
+
+                <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+
+                <div class="form-group">
+                    <label asp-for="ProgressModel.PublicSummary" class="form-label"></label>
+                    <textarea asp-for="ProgressModel.PublicSummary" rows="3" class="form-control" placeholder="e.g. Maintenance crew has arrived on site. Excavation underway to replace damaged water conduit."></textarea>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                        <strong>Publicly Visible:</strong> This message will appear on the citizen tracking timeline and public records.
+                    </span>
+                    <span asp-validation-for="ProgressModel.PublicSummary" class="validation-error"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="ProgressModel.InternalNotes" class="form-label"></label>
+                    <textarea asp-for="ProgressModel.InternalNotes" rows="2" class="form-control" placeholder="e.g. Contractor invoice ref: C-8812; Foreman: Tariq; Estimated material cost Rs 45,000."></textarea>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                        <strong>Staff Only:</strong> Internal notes are restricted to municipal officers and will never be shown to citizens.
+                    </span>
+                    <span asp-validation-for="ProgressModel.InternalNotes" class="validation-error"></span>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; margin-top: 1rem;">
+                    <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.5rem;">
+                        + Post Progress Update
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
+    else if (Model.Complaint.Status == ComplaintStatus.AwaitingCitizenReview && Model.Complaint.ReviewDeadlineUtc.HasValue)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-assigned-text); background-color: var(--bg-surface-elevated); padding: 1.1rem 1.25rem;">
+            <strong style="color: var(--status-assigned-text);">Resolution Submitted — Awaiting Citizen Review</strong>
+            <p style="margin: 0.4rem 0 0; font-size: 0.9rem; color: var(--text-secondary);">
+                Submitted @Model.Complaint.ResolutionSubmittedAtUtc?.ToLocalTime().ToString("MMM dd, yyyy HH:mm").
+                The 7-calendar-day review deadline expires on <strong>@Model.Complaint.ReviewDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")</strong>.
+            </p>
+        </div>
+    }
+
+    <!-- Protected Evidence & Resolution Readiness Workspace -->
+    <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--brand-primary);">
+        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <h3 style="margin-bottom: 0.25rem;">Protected Complaint Evidence</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">
+                    Authorized citizen and department attachments stored outside public web root.
+                </p>
+            </div>
+            <div>
+                @if (Model.HasValidResolutionEvidence)
+                {
+                    <span class="badge badge-resolved">✓ Resolution Evidence Ready</span>
+                }
+                else
+                {
+                    <span class="badge badge-verification">
+                        @(Model.Complaint.ReopenedAtUtc.HasValue ? "Fresh Resolution Evidence Required" : "Resolution Evidence Not Yet Attached")
+                    </span>
+                }
+            </div>
+        </div>
+
+        @if (!Model.EvidenceItems.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">No evidence files have been attached to this complaint yet.</p>
+        }
+        else
+        {
+            <div style="display: flex; flex-direction: column; gap: 0.65rem; margin-bottom: 1.25rem;">
+                @foreach (var item in Model.EvidenceItems)
+                {
+                    var itemClass = item.IsInternal
+                        ? "evidence-item evidence-item-internal"
+                        : item.EvidenceType == EvidenceType.ResolutionEvidence
+                            ? "evidence-item evidence-item-resolution"
+                            : "evidence-item";
+
+                    <div class="@itemClass">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <strong style="color: var(--text-primary); font-size: 0.9rem;">@item.OriginalFileName</strong>
+                                <span class="badge @(item.EvidenceType == EvidenceType.ResolutionEvidence ? "badge-resolved" : "badge-assigned")">
+                                    @item.TypeLabel
+                                </span>
+                                @if (item.IsInternal)
+                                {
+                                    <span class="badge badge-verification">🔒 Staff Internal</span>
+                                }
+                                <span style="font-size: 0.75rem; color: var(--text-muted);">@item.FormattedFileSize</span>
+                            </div>
+                            @if (!string.IsNullOrEmpty(item.Caption))
+                            {
+                                <div style="font-size: 0.82rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                                    @item.Caption
+                                </div>
+                            }
+                            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;">
+                                Uploaded by @(item.UploadedByName ?? item.UploadedByRole.ToString()) (@item.UploadedByRole)
+                                @if (!string.IsNullOrEmpty(item.DepartmentName))
+                                {
+                                    <span>&bull; @item.DepartmentName</span>
+                                }
+                                &bull; @item.UploadedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                            </div>
+                        </div>
+                        <a asp-controller="Evidence" asp-action="Download" asp-route-id="@item.Id" class="btn btn-secondary" style="padding: 0.35rem 0.85rem; font-size: 0.8rem;">
+                            ⬇ Download
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (canUploadEvidence)
+        {
+            <div style="padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+                <h4 style="margin-bottom: 0.35rem; font-size: 0.95rem;">Upload Department / Resolution Evidence</h4>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.9rem;">
+                    Allowed: <strong>.jpg, .jpeg, .png, .webp, .pdf</strong> &bull; Max <strong>5 files</strong> per upload, <strong>10 MB</strong> per file (20 total). Select <strong>Resolution Evidence</strong> when attaching proof of a completed fix.
+                </p>
+
+                <form asp-action="UploadEvidence" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ComplaintId" value="@Model.Complaint.Id" />
+                    <input type="hidden" name="PublicComplaintId" value="@Model.Complaint.PublicComplaintId" />
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                        <div class="form-group">
+                            <label for="deptEvidenceType" class="form-label">Evidence Classification</label>
+                            <select id="deptEvidenceType" name="EvidenceType" class="form-select">
+                                <option value="@((int)EvidenceType.DepartmentOperational)">Department Operational Evidence</option>
+                                <option value="@((int)EvidenceType.ResolutionEvidence)">Resolution Evidence (Required for Fix Claim)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="deptEvidenceFiles" class="form-label">Select Files</label>
+                            <input id="deptEvidenceFiles" name="Files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control" required />
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="deptEvidenceCaption" class="form-label">Evidence Caption / Context (Optional)</label>
+                        <input id="deptEvidenceCaption" name="Caption" maxlength="300" class="form-control" placeholder="e.g. Post-repair site verification photo after conduit replacement" />
+                    </div>
+
+                    <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input id="deptEvidenceInternal" name="IsInternal" type="checkbox" value="true" />
+                        <label for="deptEvidenceInternal" style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">
+                            Mark as <strong>Internal Staff-Only Evidence</strong> (applies to Operational Evidence; hidden from citizens)
+                        </label>
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end;">
+                        <button type="submit" class="btn btn-primary" style="padding: 0.55rem 1.3rem; font-size: 0.85rem;">
+                            + Upload Protected Evidence
+                        </button>
+                    </div>
+                </form>
+            </div>
+        }
+        else if (Model.Complaint.Status == ComplaintStatus.Transferred || Model.Complaint.Status == ComplaintStatus.Reopened)
+        {
+            <div style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); font-size: 0.82rem; color: var(--status-transferred-text);">
+                Evidence upload is locked while this complaint is in <strong>@Model.Complaint.Status</strong> status. Acknowledge receipt above to enable uploads.
+            </div>
+        }
+    </div>
+
+    <!-- Submit Claimed Resolution Box (InProgress only + requires ResolutionEvidence) -->
+    @if (canSubmitResolution)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-resolved-text);">
+            <div class="card-header">
+                <h3>Submit Resolution for 7-Day Citizen Review</h3>
+                <p style="margin-bottom: 0;">
+                    Submitting a resolution transitions status from <strong>InProgress</strong> to <strong>AwaitingCitizenReview</strong> and starts the 7-calendar-day citizen review period.
+                    @if (!Model.HasValidResolutionEvidence)
+                    {
+                        <span style="color: #fbbf24; display: block; margin-top: 0.35rem;">
+                            ⚠️ Upload at least one <strong>Resolution Evidence</strong> file above before submitting resolution.
+                        </span>
+                    }
+                </p>
+            </div>
+
+            <form asp-action="SubmitResolution" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ComplaintId" value="@Model.Complaint.Id" />
+                <input type="hidden" name="PublicComplaintId" value="@Model.Complaint.PublicComplaintId" />
+
+                <div class="form-group">
+                    <label for="resolutionSummary" class="form-label">Official Resolution Summary (Required — Visible to Citizen)</label>
+                    <textarea id="resolutionSummary" name="ResolutionSummary" rows="4" class="form-control" minlength="10" maxlength="2000" required placeholder="Describe the remediation completed, verification checks performed, and final site status..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="resolutionInternalNotes" class="form-label">Internal Staff Resolution Notes (Optional - Staff Only)</label>
+                    <textarea id="resolutionInternalNotes" name="InternalNotes" rows="2" class="form-control" maxlength="2000" placeholder="Internal completion sign-off, crew IDs, or cost notes (hidden from citizens)..."></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end;">
+                    <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.5rem; background-color: #10b981; border-color: #10b981;">
+                        ✓ Submit Claimed Resolution
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <!-- Department Transfer Workspace -->
+    @if (canTransfer)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-transferred-text);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <h3 style="margin-bottom: 0.35rem;">Department Transfer / Re-Routing</h3>
+                    <p style="margin-bottom: 0; font-size: 0.9rem;">
+                        If triage misrouted this complaint or another municipal department owns the required remediation, transfer it with a mandatory justification.
+                    </p>
+                </div>
+                <a asp-action="Transfer" asp-route-id="@Model.Complaint.PublicComplaintId" class="btn btn-secondary" style="border-color: var(--status-transferred-text); color: var(--status-transferred-text);">
+                    ⇄ Transfer Department
+                </a>
+            </div>
+        </div>
+    }
+    else if (Model.Complaint.Status == ComplaintStatus.Transferred || Model.Complaint.Status == ComplaintStatus.Reopened)
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-transferred-text); background-color: var(--bg-surface-elevated); padding: 1rem 1.25rem;">
+            <strong style="color: var(--status-transferred-text);">Workflow Lock Active:</strong>
+            <span style="color: var(--text-secondary); font-size: 0.9rem; margin-left: 0.35rem;">
+                A complaint in <strong>@Model.Complaint.Status</strong> status must be acknowledged by your department above before operational progress updates, evidence uploads, transfers, or resolution submission can be performed.
+            </span>
+        </div>
+    }
+
+    <!-- Chronological Audit Timeline -->
+    <div class="card">
+        <h3 style="margin-bottom: 1rem; font-size: 1.15rem;">Action &amp; Progress Timeline</h3>
+
+        @if (!Model.Timeline.Any())
+        {
+            <p style="color: var(--text-muted); font-size: 0.9rem;">No action history recorded yet.</p>
+        }
+        else
+        {
+            <div style="position: relative; padding-left: 1.5rem; border-left: 2px solid var(--border-subtle); margin-left: 0.75rem;">
+                @foreach (var action in Model.Timeline)
+                {
+                    <div style="position: relative; margin-bottom: 1.5rem;">
+                        <div style="position: absolute; left: -1.95rem; top: 0.15rem; width: 12px; height: 12px; border-radius: 50%; background-color: var(--brand-primary); border: 2px solid var(--bg-surface);"></div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem;">
+                            <div style="font-weight: 600; color: var(--text-primary); font-size: 0.95rem;">
+                                @action.ActionType
+                                <span class="role-badge" style="margin-left: 0.4rem; font-size: 0.65rem;">@action.ActorRole</span>
+                                @if (!string.IsNullOrEmpty(action.ActorName))
+                                {
+                                    <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: normal; margin-left: 0.35rem;">
+                                        (@action.ActorName)
+                                    </span>
+                                }
+                            </div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">
+                                @action.TimestampUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm:ss")
+                            </div>
+                        </div>
+
+                        <div style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 0.25rem;">
+                            @action.PublicSummary
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(action.FromDepartmentName) && !string.IsNullOrEmpty(action.ToDepartmentName))
+                        {
+                            <div style="font-size: 0.78rem; color: var(--status-transferred-text); margin-top: 0.25rem;">
+                                Routing: @action.FromDepartmentName &rarr; @action.ToDepartmentName
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(action.Reason) && action.Reason != action.PublicSummary)
+                        {
+                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem; font-style: italic;">
+                                Reason / Note: "@action.Reason"
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(action.InternalNotes))
+                        {
+                            <div style="margin-top: 0.4rem; padding: 0.4rem 0.75rem; background: rgba(245, 158, 11, 0.08); border-left: 3px solid #f59e0b; border-radius: var(--radius-sm); font-size: 0.8rem;">
+                                <strong style="color: #fbbf24;">🔒 Staff Internal Note:</strong>
+                                <span style="color: var(--text-primary); margin-left: 0.35rem;">@action.InternalNotes</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

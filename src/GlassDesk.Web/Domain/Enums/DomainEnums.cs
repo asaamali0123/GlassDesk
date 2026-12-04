@@ -39,5 +39,14 @@ public enum ComplaintStatus
     ClosedNoCitizenResponse = 11,
     ReopeningRequested = 12,
     Reopened = 13,
-    CancelledOrRejected = 14
+    CancelledOrRejected = 14,
+    ResolvedSupervisorUpheld = 15
+}
+
+public enum EvidenceType
+{
+    CitizenInitial = 1,
+    CitizenFollowUp = 2,
+    DepartmentOperational = 3,
+    ResolutionEvidence = 4
 }

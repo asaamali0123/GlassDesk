@@ -30,12 +30,21 @@ public class GlassDeskDbContext
     public IMongoCollection<ComplaintAction> ComplaintActions =>
         _database.GetCollection<ComplaintAction>("complaintActions");
 
+    public IMongoCollection<Notification> Notifications =>
+        _database.GetCollection<Notification>("notifications");
+
+    public IMongoCollection<EvidenceAttachment> EvidenceAttachments =>
+        _database.GetCollection<EvidenceAttachment>("evidenceAttachments");
+
+    public IMongoCollection<ComplaintFeedback> ComplaintFeedbacks =>
+        _database.GetCollection<ComplaintFeedback>("complaintFeedback");
+
     /// <summary>
     /// Creates essential MongoDB indexes if they do not already exist.
     /// </summary>
     public async Task EnsureIndexesAsync()
     {
-        // 1. Unique index on PublicComplaintId
+        // 1. Unique index on PublicComplaintId, queue queries & review deadline polling index
         var complaintIndexBuilder = Builders<Complaint>.IndexKeys;
         var publicIdIndexModel = new CreateIndexModel<Complaint>(
             complaintIndexBuilder.Ascending(c => c.PublicComplaintId),
@@ -49,12 +58,17 @@ public class GlassDeskDbContext
             complaintIndexBuilder.Ascending(c => c.Status).Ascending(c => c.AssignedDepartmentId),
             new CreateIndexOptions { Name = "ix_complaints_status_dept" }
         );
+        var reviewDeadlineIndexModel = new CreateIndexModel<Complaint>(
+            complaintIndexBuilder.Ascending(c => c.Status).Ascending(c => c.ReviewDeadlineUtc),
+            new CreateIndexOptions { Name = "ix_complaints_review_deadline" }
+        );
 
         await Complaints.Indexes.CreateManyAsync(new[]
         {
             publicIdIndexModel,
             citizenIndexModel,
-            statusDeptIndexModel
+            statusDeptIndexModel,
+            reviewDeadlineIndexModel
         });
 
         // 2. Unique index on NormalizedEmail for Users
@@ -66,13 +80,69 @@ public class GlassDeskDbContext
 
         await Users.Indexes.CreateOneAsync(emailIndexModel);
 
-        // 3. Index on ComplaintActions for chronological timeline queries
+        // 3. Indexes on ComplaintActions for timeline and Supervisor analytics
         var actionIndexBuilder = Builders<ComplaintAction>.IndexKeys;
         var actionTimelineModel = new CreateIndexModel<ComplaintAction>(
             actionIndexBuilder.Ascending(a => a.ComplaintId).Ascending(a => a.TimestampUtc),
             new CreateIndexOptions { Name = "ix_actions_complaint_timeline" }
         );
+        var actionTypeTimestampModel = new CreateIndexModel<ComplaintAction>(
+            actionIndexBuilder.Ascending(a => a.ActionType).Descending(a => a.TimestampUtc),
+            new CreateIndexOptions { Name = "ix_actions_type_timestamp" }
+        );
 
-        await ComplaintActions.Indexes.CreateOneAsync(actionTimelineModel);
+        await ComplaintActions.Indexes.CreateManyAsync(new[]
+        {
+            actionTimelineModel,
+            actionTypeTimestampModel
+        });
+
+        // 4. Indexes on Notifications for recipient, department, and idempotent EventKey
+        var notifIndexBuilder = Builders<Notification>.IndexKeys;
+        var notifRecipientModel = new CreateIndexModel<Notification>(
+            notifIndexBuilder.Ascending(n => n.RecipientUserId).Ascending(n => n.IsRead).Descending(n => n.CreatedAtUtc),
+            new CreateIndexOptions { Name = "ix_notifications_recipient_created" }
+        );
+        var notifDeptModel = new CreateIndexModel<Notification>(
+            notifIndexBuilder.Ascending(n => n.TargetDepartmentId).Ascending(n => n.IsRead).Descending(n => n.CreatedAtUtc),
+            new CreateIndexOptions { Name = "ix_notifications_dept_created" }
+        );
+        var notifEventKeyModel = new CreateIndexModel<Notification>(
+            notifIndexBuilder.Ascending(n => n.EventKey),
+            new CreateIndexOptions { Unique = true, Sparse = true, Name = "ux_notifications_event_key" }
+        );
+
+        await Notifications.Indexes.CreateManyAsync(new[]
+        {
+            notifRecipientModel,
+            notifDeptModel,
+            notifEventKeyModel
+        });
+
+        // 5. Indexes on EvidenceAttachments
+        var evidenceIndexBuilder = Builders<EvidenceAttachment>.IndexKeys;
+        var evidenceComplaintModel = new CreateIndexModel<EvidenceAttachment>(
+            evidenceIndexBuilder.Ascending(e => e.ComplaintId).Ascending(e => e.IsDeleted).Ascending(e => e.UploadedAtUtc),
+            new CreateIndexOptions { Name = "ix_evidence_complaint_active" }
+        );
+        var evidenceResolutionModel = new CreateIndexModel<EvidenceAttachment>(
+            evidenceIndexBuilder.Ascending(e => e.ComplaintId).Ascending(e => e.EvidenceType).Ascending(e => e.IsDeleted),
+            new CreateIndexOptions { Name = "ix_evidence_complaint_type" }
+        );
+
+        await EvidenceAttachments.Indexes.CreateManyAsync(new[]
+        {
+            evidenceComplaintModel,
+            evidenceResolutionModel
+        });
+
+        // 6. Unique index on ComplaintFeedback.ComplaintId (1 feedback per complaint)
+        var feedbackIndexBuilder = Builders<ComplaintFeedback>.IndexKeys;
+        var feedbackComplaintModel = new CreateIndexModel<ComplaintFeedback>(
+            feedbackIndexBuilder.Ascending(f => f.ComplaintId),
+            new CreateIndexOptions { Unique = true, Name = "ux_feedback_complaint_id" }
+        );
+
+        await ComplaintFeedbacks.Indexes.CreateOneAsync(feedbackComplaintModel);
     }
 }

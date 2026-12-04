@@ -1,4 +1,14 @@
 ﻿@using System.Security.Claims
+@inject GlassDesk.Web.Services.Interfaces.INotificationService NotificationService
+@{
+    int unreadNotifications = 0;
+    bool showNotificationsBell = User.Identity?.IsAuthenticated == true
+        && (User.IsInRole("Citizen") || User.IsInRole("DepartmentOfficer") || User.IsInRole("Supervisor"));
+    if (showNotificationsBell)
+    {
+        unreadNotifications = await NotificationService.GetUnreadCountAsync(User);
+    }
+}
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -45,11 +55,12 @@
                     }
                     @if (User.IsInRole("DepartmentOfficer"))
                     {
-                        <li><a class="nav-link" href="#" style="opacity: 0.6; cursor: not-allowed;" title="Department Workflow (Phase 2)">Department Tasks</a></li>
+                        <li><a class="nav-link" asp-controller="Department" asp-action="Queue">Department Tasks</a></li>
                     }
                     @if (User.IsInRole("Supervisor"))
                     {
-                        <li><a class="nav-link" href="#" style="opacity: 0.6; cursor: not-allowed;" title="Supervisory Oversight (Phase 3)">Supervisor Oversight</a></li>
+                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Reviews">Disputes &amp; Reopenings</a></li>
+                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Transfers">Transfer Oversight</a></li>
                     }
                     @if (User.IsInRole("Administrator"))
                     {
@@ -58,8 +69,20 @@
                 }
             </ul>
 
-            <!-- Navigation Actions: Theme Toggle & Authentication -->
+            <!-- Navigation Actions: Notifications, Theme Toggle & Authentication -->
             <div class="nav-actions">
+                @if (showNotificationsBell)
+                {
+                    <a class="notif-nav-link" asp-controller="Notifications" asp-action="Index" title="In-App Notifications">
+                        <span>🔔</span>
+                        <span>Alerts</span>
+                        @if (unreadNotifications > 0)
+                        {
+                            <span class="notif-count-pill">@unreadNotifications</span>
+                        }
+                    </a>
+                }
+
                 <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Toggle Light/Dark Theme">
                     <span id="themeToggleIcon">☀️</span>
                     <span id="themeToggleText">Light</span>
@@ -120,7 +143,7 @@
             <div>
                 <strong>Glass Desk</strong> — <em>Report It. Track It. Resolve It.</em>
                 <div style="font-size: 0.75rem; margin-top: 0.25rem;">
-                    Software Engineering • Data Structures & Algorithms • Computer Networking
+                    Software Engineering • Data Structures &amp; Algorithms • Computer Networking
                 </div>
             </div>
             <div>
@@ -151,11 +174,10 @@
 
                 toggleBtn.addEventListener('click', () => {
                     const activeTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-                    const nextTheme = activeTheme === 'dark' ? 'light' : 'dark';
-
-                    document.documentElement.setAttribute('data-theme', nextTheme);
-                    localStorage.setItem('glassdesk-theme', nextTheme);
-                    updateToggleUI(nextTheme);
+                    const newTheme = activeTheme === 'dark' ? 'light' : 'dark';
+                    document.documentElement.setAttribute('data-theme', newTheme);
+                    localStorage.setItem('glassdesk-theme', newTheme);
+                    updateToggleUI(newTheme);
                 });
             });
     </script>

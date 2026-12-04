@@ -27,6 +27,8 @@
     --status-verification-text: #fbbf24;
     --status-assigned-bg: rgba(14, 165, 233, 0.15);
     --status-assigned-text: #38bdf8;
+    --status-transferred-bg: rgba(168, 85, 247, 0.16);
+    --status-transferred-text: #c084fc;
     --status-resolved-bg: rgba(16, 185, 129, 0.15);
     --status-resolved-text: #34d399;
     --status-critical-bg: rgba(244, 63, 94, 0.15);
@@ -57,6 +59,8 @@
     --brand-primary: #2563eb;
     --brand-primary-hover: #1d4ed8;
     --brand-glow: rgba(37, 99, 235, 0.2);
+    --status-transferred-bg: rgba(147, 51, 234, 0.12);
+    --status-transferred-text: #7e22ce;
     --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
     --shadow-elevated: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
 }
@@ -205,6 +209,35 @@ p {
     display: flex;
     align-items: center;
     gap: 1rem;
+}
+
+.notif-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 500;
+    transition: all var(--transition-fast);
+}
+
+    .notif-nav-link:hover {
+        background-color: var(--bg-surface-hover);
+        color: var(--text-primary);
+    }
+
+.notif-count-pill {
+    background-color: var(--brand-primary);
+    color: #ffffff;
+    border-radius: 9999px;
+    padding: 0.05rem 0.45rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.4;
 }
 
 /* Theme Toggle Button */
@@ -380,6 +413,11 @@ p {
     color: var(--status-assigned-text);
 }
 
+.badge-transferred {
+    background-color: var(--status-transferred-bg);
+    color: var(--status-transferred-text);
+}
+
 .badge-resolved {
     background-color: var(--status-resolved-bg);
     color: var(--status-resolved-text);
@@ -388,6 +426,30 @@ p {
 .badge-critical {
     background-color: var(--status-critical-bg);
     color: var(--status-critical-text);
+}
+
+/* ==========================================================================
+   EVIDENCE LIST ITEMS
+   ========================================================================== */
+
+.evidence-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.85rem 1rem;
+    background-color: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+}
+
+.evidence-item-internal {
+    border-left: 3px solid #f59e0b;
+}
+
+.evidence-item-resolution {
+    border-left: 3px solid var(--status-resolved-text);
 }
 
 /* ==========================================================================

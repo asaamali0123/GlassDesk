@@ -25,5 +25,12 @@ public class ComplaintAction
     public string PublicSummary { get; set; } = string.Empty;
     public string? InternalNotes { get; set; }
 
+    // Optional structured transfer metadata (null for non-transfer actions)
+    public string? FromDepartmentId { get; set; }
+    public string? FromDepartmentName { get; set; }
+    public string? ToDepartmentId { get; set; }
+    public string? ToDepartmentName { get; set; }
+    public DateTime? PreviousAcknowledgedAtUtc { get; set; }
+
     public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;
 }
