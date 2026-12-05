@@ -2,6 +2,7 @@ using System.Diagnostics;
 using GlassDesk.Web.Models;
 using GlassDesk.Web.Models.ViewModels;
 using GlassDesk.Web.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GlassDesk.Web.Controllers;
@@ -9,10 +10,14 @@ namespace GlassDesk.Web.Controllers;
 public class HomeController : Controller
 {
     private readonly IComplaintWorkflowService? _workflowService;
+    private readonly IPublicLookupService? _publicLookupService;
 
-    public HomeController(IComplaintWorkflowService? workflowService = null)
+    public HomeController(
+        IComplaintWorkflowService? workflowService = null,
+        IPublicLookupService? publicLookupService = null)
     {
         _workflowService = workflowService;
+        _publicLookupService = publicLookupService;
     }
 
     public async Task<IActionResult> Index()
@@ -37,6 +42,33 @@ public class HomeController : Controller
         }
 
         return View(model);
+    }
+
+    [AllowAnonymous]
+    [HttpGet]
+    public async Task<IActionResult> Track(string? id)
+    {
+        var viewModel = new PublicLookupViewModel
+        {
+            QueryPublicId = id?.Trim(),
+            HasSearched = !string.IsNullOrWhiteSpace(id)
+        };
+
+        if (viewModel.HasSearched && _publicLookupService != null)
+        {
+            var clientIp = HttpContext?.Connection?.RemoteIpAddress?.ToString();
+            var result = await _publicLookupService.LookupByPublicIdAsync(id!, clientIp);
+            if (result.Success)
+            {
+                viewModel.Result = result.Value;
+            }
+            else
+            {
+                viewModel.ErrorMessage = result.ErrorMessage;
+            }
+        }
+
+        return View(viewModel);
     }
 
     public IActionResult Privacy()

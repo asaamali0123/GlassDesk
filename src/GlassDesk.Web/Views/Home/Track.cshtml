@@ -1,0 +1,106 @@
+﻿@model GlassDesk.Web.Models.ViewModels.PublicLookupViewModel
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = "Public Complaint Lookup";
+}
+
+<div style="max-width: 820px; margin: 1.5rem auto;">
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-header">
+            <h2>Track Complaint by Public Reference ID</h2>
+            <p style="margin-bottom: 0;">
+                Enter your public reference ticket (e.g., <code>GD-20261205-7K9A</code>) to view sanitized status and progress milestones without logging in.
+            </p>
+        </div>
+
+        <form asp-controller="Home" asp-action="Track" method="get" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            <input type="text"
+                   name="id"
+                   value="@Model.QueryPublicId"
+                   class="form-control"
+                   style="flex: 1; min-width: 240px; font-family: monospace;"
+                   placeholder="Enter Public Complaint ID (e.g. GD-20261205-7K9A)"
+                   required />
+            <button type="submit" class="btn btn-primary" style="padding: 0.6rem 1.5rem;">
+                Lookup Status &rarr;
+            </button>
+        </form>
+
+        <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.75rem;">
+            Privacy notice: Public lookup displays approved status, category, approximate locality, and sanitized milestones only. Personal details, internal staff notes, evidence files, and private feedback are never exposed.
+        </div>
+    </div>
+
+    @if (Model.HasSearched && !string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="card" style="border-left: 4px solid #ef4444; padding: 1rem 1.25rem;">
+            <strong style="color: #f87171;">Notice:</strong>
+            <span style="color: var(--text-primary); margin-left: 0.35rem;">@Model.ErrorMessage</span>
+        </div>
+    }
+    else if (Model.Result != null)
+    {
+        var r = Model.Result;
+        <div class="card" style="margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <span style="font-family: monospace; font-size: 1rem; color: var(--brand-primary); font-weight: 700;">
+                        @r.PublicComplaintId
+                    </span>
+                    <h3 style="margin: 0.3rem 0 0.4rem 0;">@r.Title</h3>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                        Category: <strong style="color: var(--text-primary);">@r.CategoryName</strong> &bull;
+                        Approx. Area: <strong style="color: var(--text-primary);">@r.ApproximateArea</strong>
+                    </div>
+                </div>
+
+                <div style="text-align: right;">
+                    <div style="margin-bottom: 0.4rem;">
+                        <span class="badge badge-assigned" style="font-size: 0.85rem; padding: 0.35rem 0.75rem;">@r.Status</span>
+                    </div>
+                    <div style="font-size: 0.8rem; color: var(--text-muted);">
+                        Department: <strong style="color: var(--text-primary);">@(string.IsNullOrEmpty(r.AssignedDepartmentName) ? "Pending Verification" : r.AssignedDepartmentName)</strong>
+                    </div>
+                    @if (r.OfficialPriority.HasValue)
+                    {
+                        <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem;">
+                            Official Priority: <strong>@r.OfficialPriority.Value</strong>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); font-size: 0.8rem; color: var(--text-muted); display: flex; gap: 1.5rem; flex-wrap: wrap;">
+                <span>Submitted: @r.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")</span>
+                @if (r.UpdatedAtUtc.HasValue)
+                {
+                    <span>Last Updated: @r.UpdatedAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")</span>
+                }
+            </div>
+        </div>
+
+        <div class="card">
+            <h3 style="margin-bottom: 1rem; font-size: 1.1rem;">Public Status Timeline</h3>
+            <div style="position: relative; padding-left: 1.5rem; border-left: 2px solid var(--border-subtle); margin-left: 0.75rem;">
+                @foreach (var item in r.Timeline)
+                {
+                    <div style="position: relative; margin-bottom: 1.25rem;">
+                        <div style="position: absolute; left: -1.95rem; top: 0.15rem; width: 12px; height: 12px; border-radius: 50%; background-color: var(--brand-primary); border: 2px solid var(--bg-surface);"></div>
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem;">
+                            <div style="font-weight: 600; color: var(--text-primary); font-size: 0.92rem;">
+                                @item.ActionType
+                                <span class="badge badge-submitted" style="margin-left: 0.35rem;">@item.ToStatus</span>
+                            </div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">
+                                @item.TimestampUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                            </div>
+                        </div>
+                        <div style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 0.2rem;">
+                            @item.PublicSummary
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

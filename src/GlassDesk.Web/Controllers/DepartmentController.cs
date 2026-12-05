@@ -19,17 +19,23 @@ public class DepartmentController : Controller
     private readonly IComplaintWorkflowService _workflowService;
     private readonly ILogger<DepartmentController> _logger;
     private readonly IEvidenceService? _evidenceService;
+    private readonly ISlaService? _slaService;
+    private readonly TimeProvider _timeProvider;
 
     public DepartmentController(
         GlassDeskDbContext context,
         IComplaintWorkflowService workflowService,
         ILogger<DepartmentController> logger,
-        IEvidenceService? evidenceService = null)
+        IEvidenceService? evidenceService = null,
+        ISlaService? slaService = null,
+        TimeProvider? timeProvider = null)
     {
         _context = context;
         _workflowService = workflowService;
         _logger = logger;
         _evidenceService = evidenceService;
+        _slaService = slaService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet]
@@ -63,6 +69,12 @@ public class DepartmentController : Controller
             .ThenBy(c => c.CreatedAtUtc)
             .ToListAsync();
 
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var overdueIds = allActiveComplaints
+            .Where(c => IsComplaintOverdue(c, now))
+            .Select(c => c.Id)
+            .ToHashSet();
+
         var normalizedFilter = filter?.ToLowerInvariant();
         var filteredComplaints = normalizedFilter switch
         {
@@ -70,6 +82,7 @@ public class DepartmentController : Controller
             "transferred" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Transferred).ToList(),
             "reopened" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Reopened).ToList(),
             "progress" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.InProgress).ToList(),
+            "overdue" => allActiveComplaints.Where(c => overdueIds.Contains(c.Id)).ToList(),
             _ => allActiveComplaints
         };
 
@@ -83,7 +96,8 @@ public class DepartmentController : Controller
             VerifiedAssignedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.VerifiedAssigned),
             TransferredCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Transferred),
             ReopenedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Reopened),
-            InProgressCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.InProgress)
+            InProgressCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.InProgress),
+            OverdueComplaintIds = overdueIds
         };
 
         return View(viewModel);
@@ -327,6 +341,26 @@ public class DepartmentController : Controller
         return RedirectToAction(nameof(Queue));
     }
 
+    private bool IsComplaintOverdue(Complaint c, DateTime now)
+    {
+        if (_slaService != null)
+        {
+            return _slaService.IsAckOverdue(c, now) || _slaService.IsResolutionOverdue(c, now);
+        }
+
+        bool ackOverdue = (c.Status == ComplaintStatus.VerifiedAssigned ||
+                           c.Status == ComplaintStatus.Transferred ||
+                           c.Status == ComplaintStatus.Reopened)
+                          && c.AckDeadlineUtc.HasValue && c.AckDeadlineUtc.Value <= now;
+        bool resOverdue = (c.Status == ComplaintStatus.VerifiedAssigned ||
+                           c.Status == ComplaintStatus.Transferred ||
+                           c.Status == ComplaintStatus.Reopened ||
+                           c.Status == ComplaintStatus.InProgress)
+                          && !c.ResolutionSlaStoppedAtUtc.HasValue
+                          && c.ResolutionSlaDeadlineUtc.HasValue && c.ResolutionSlaDeadlineUtc.Value <= now;
+        return ackOverdue || resOverdue;
+    }
+
     private async Task<DepartmentComplaintDetailViewModel> BuildDetailViewModelAsync(
         Complaint complaint,
         string departmentId,
@@ -357,6 +391,10 @@ public class DepartmentController : Controller
             hasValidResolutionEvidence = resValidation.HasValidResolutionEvidence;
         }
 
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var isAckOverdue = _slaService?.IsAckOverdue(complaint, now) ?? false;
+        var isResOverdue = _slaService?.IsResolutionOverdue(complaint, now) ?? false;
+
         return new DepartmentComplaintDetailViewModel
         {
             Complaint = complaint,
@@ -377,7 +415,9 @@ public class DepartmentController : Controller
                 ComplaintId = complaint.Id,
                 PublicComplaintId = complaint.PublicComplaintId
             },
-            HasValidResolutionEvidence = hasValidResolutionEvidence
+            HasValidResolutionEvidence = hasValidResolutionEvidence,
+            IsAckOverdue = isAckOverdue,
+            IsResolutionOverdue = isResOverdue
         };
     }
 

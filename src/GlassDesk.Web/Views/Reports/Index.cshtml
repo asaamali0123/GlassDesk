@@ -1,0 +1,154 @@
+﻿@model GlassDesk.Web.Models.ViewModels.HomeDashboardViewModel
+@using System.Security.Claims
+@{
+    ViewData["Title"] = "Home - Civic Accountability Portal";
+}
+
+<!-- Hero Section -->
+<div style="text-align: center; padding: 3rem 1rem 2rem; max-width: 900px; margin: 0 auto;">
+    <div class="brand-mark" style="margin: 0 auto 1.25rem; width: 56px; height: 56px; font-size: 1.75rem; border-radius: var(--radius-md);">
+        GD
+    </div>
+
+    <h1 style="font-size: 2.75rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 0.75rem;">
+        Every Concern. <span style="background: linear-gradient(135deg, #3b82f6, #06b6d4); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Clear Progress.</span>
+    </h1>
+
+    <p style="font-size: 1.2rem; color: var(--text-secondary); max-width: 650px; margin: 0 auto 2rem;">
+        A transparent, accountable citizen complaint-management platform. Report civic concerns, receive an opaque public tracking ID, and follow verifiable progress.
+    </p>
+
+    <!-- Contextual Action Buttons -->
+    <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 2.5rem;">
+        <a asp-controller="Home" asp-action="Track" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
+            🔍 Track Complaint by Public ID
+        </a>
+
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            @if (User.IsInRole("Citizen"))
+            {
+                <a asp-controller="Citizen" asp-action="Submit" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
+                    + File New Complaint
+                </a>
+                <a asp-controller="Citizen" asp-action="MyComplaints" class="btn btn-secondary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
+                    View My Complaints &rarr;
+                </a>
+            }
+            @if (User.IsInRole("VerificationOfficer"))
+            {
+                <a asp-controller="Verification" asp-action="Queue" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
+                    Open Verification Queue &rarr;
+                </a>
+            }
+            @if (User.IsInRole("DepartmentOfficer"))
+            {
+                <a asp-controller="Department" asp-action="Queue" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
+                    Open Department Tasks &rarr;
+                </a>
+            }
+            @if (User.IsInRole("Supervisor"))
+            {
+                <a asp-controller="Supervisor" asp-action="Reviews" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
+                    Review Disputes &amp; Reopenings &rarr;
+                </a>
+            }
+            @if (User.IsInRole("Administrator"))
+            {
+                <a asp-controller="Admin" asp-action="Staff" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
+                    Manage Staff Accounts &rarr;
+                </a>
+                <a asp-controller="Reports" asp-action="Index" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
+                    Operational Reports
+                </a>
+            }
+        }
+        else
+        {
+            <a asp-controller="Account" asp-action="Register" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
+                Register Citizen Account
+            </a>
+            <a asp-controller="Account" asp-action="Login" class="btn btn-secondary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
+                Sign In to Portal &rarr;
+            </a>
+        }
+    </div>
+
+    <!-- Academic Disclaimer Banner -->
+    <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); text-align: left; padding: 0.85rem 1.25rem; font-size: 0.85rem; max-width: 760px; margin: 0 auto;">
+        <strong style="color: #fbbf24;">⚠️ Academic System Notice:</strong>
+        <span style="color: var(--text-secondary); margin-left: 0.35rem;">
+            Glass Desk is a university software prototype and does not represent an operating government department. Do not submit real life-safety emergencies.
+        </span>
+    </div>
+</div>
+
+<!-- Privacy-Safe Public Accountability Aggregate Metrics -->
+<div class="card" style="margin-top: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
+        <h3 style="margin-bottom: 0; font-size: 1.1rem;">Public Civic Accountability Snapshot</h3>
+        <span style="font-size: 0.78rem; color: var(--text-muted);">Aggregate statistics only — individual citizen feedback comments remain strictly private</span>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+        <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Total Complaints Logged</div>
+            <div style="font-size: 1.6rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">@Model.TotalComplaints</div>
+        </div>
+        <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Closed / Resolved Cases</div>
+            <div style="font-size: 1.6rem; font-weight: 700; color: var(--status-resolved-text); margin-top: 0.2rem;">@Model.ResolvedComplaints</div>
+        </div>
+        <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Average Satisfaction Rating</div>
+            <div style="font-size: 1.6rem; font-weight: 700; color: var(--brand-primary); margin-top: 0.2rem;">
+                @(Model.TotalFeedbackResponses > 0 ? $"{Model.AverageRating:F1} / 5 ★" : "N/A")
+            </div>
+        </div>
+        <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Satisfaction Responses</div>
+            <div style="font-size: 1.6rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">
+                @Model.TotalFeedbackResponses
+                @if (Model.TotalFeedbackResponses > 0)
+                {
+                    <span style="font-size: 0.8rem; color: var(--status-resolved-text); font-weight: 600;">(@Model.PositivePercentage% 4★+)</span>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Architecture & Workflow Pillars Grid -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; margin-top: 2rem;">
+    <div class="card">
+        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">📋</div>
+        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Report &amp; Track</h3>
+        <p style="font-size: 0.9rem; margin-bottom: 0;">
+            Citizens file issues under predefined municipal categories with approximate locality, instantly receiving a unique public reference ID.
+        </p>
+    </div>
+
+    <div class="card">
+        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">🛡️</div>
+        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Verified Triage</h3>
+        <p style="font-size: 0.9rem; margin-bottom: 0;">
+            Dedicated Verification Officers evaluate reports, set official priority (Critical to Low) with mandatory justification, and route work.
+        </p>
+    </div>
+
+    <div class="card">
+        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">⏱️</div>
+        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Audit Timeline</h3>
+        <p style="font-size: 0.9rem; margin-bottom: 0;">
+            Every status transition is immutably appended to a chronological timeline recording actor identities, roles, and timestamps.
+        </p>
+    </div>
+
+    <div class="card">
+        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">🔒</div>
+        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Privacy &amp; Isolation</h3>
+        <p style="font-size: 0.9rem; margin-bottom: 0;">
+            Server-side role isolation ensures citizens view only their own records, while public transparency preserves personal anonymity.
+        </p>
+    </div>
+</div>

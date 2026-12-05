@@ -7,7 +7,7 @@
 <div style="max-width: 900px; margin: 1.5rem auto;">
     <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;">
         <a asp-action="Reviews" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
-            &larr; Back to Disputes &amp; Reopenings
+            &larr; Back to Disputes &amp; Overdue
         </a>
         <a asp-action="Transfers" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
             Transfer Oversight
@@ -90,6 +90,71 @@
                 </div>
             </div>
         }
+
+        <!-- SLA Deadlines & Status (Supervisory Inspection) -->
+        <div class="card" style="margin-top: 1rem; background-color: var(--bg-surface-elevated); border-left: 3px solid @(Model.IsAckOverdue || Model.IsResolutionOverdue ? "#ef4444" : "var(--brand-primary)"); padding: 0.75rem 1rem; font-size: 0.85rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                <div>
+                    <strong style="color: var(--text-primary);">SLA Performance Details</strong>
+                    @if (Model.Complaint.SlaPolicyVersion.HasValue)
+                    {
+                        <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 0.35rem;">(Policy v@Model.Complaint.SlaPolicyVersion.Value)</span>
+                    }
+                </div>
+                <div>
+                    @if (Model.IsAckOverdue)
+                    {
+                        <span class="badge badge-critical" style="margin-right: 0.35rem;">⚠ Acknowledgment Overdue</span>
+                    }
+                    @if (Model.IsResolutionOverdue)
+                    {
+                        <span class="badge badge-critical">⚠ Resolution Overdue</span>
+                    }
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; margin-top: 0.5rem; font-size: 0.82rem;">
+                <div>
+                    <span style="color: var(--text-secondary);">Acknowledgment Deadline:</span>
+                    @if (Model.Complaint.AckDeadlineUtc.HasValue)
+                    {
+                        <strong style="color: @(Model.IsAckOverdue ? "#f87171" : "var(--text-primary)");">
+                            @Model.Complaint.AckDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                        </strong>
+                        @if (Model.Complaint.AckSlaMet.HasValue)
+                        {
+                            <span class="badge @(Model.Complaint.AckSlaMet.Value ? "badge-resolved" : "badge-critical")" style="margin-left: 0.25rem;">
+                                @(Model.Complaint.AckSlaMet.Value ? "Met" : "Breached")
+                            </span>
+                        }
+                    }
+                    else
+                    {
+                        <span style="color: var(--text-muted);">None</span>
+                    }
+                </div>
+
+                <div>
+                    <span style="color: var(--text-secondary);">Resolution SLA Deadline:</span>
+                    @if (Model.Complaint.ResolutionSlaDeadlineUtc.HasValue)
+                    {
+                        <strong style="color: @(Model.IsResolutionOverdue ? "#f87171" : "var(--text-primary)");">
+                            @Model.Complaint.ResolutionSlaDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                        </strong>
+                        @if (Model.Complaint.ResolutionSlaMet.HasValue)
+                        {
+                            <span class="badge @(Model.Complaint.ResolutionSlaMet.Value ? "badge-resolved" : "badge-critical")" style="margin-left: 0.25rem;">
+                                @(Model.Complaint.ResolutionSlaMet.Value ? "Met" : "Breached")
+                            </span>
+                        }
+                    }
+                    else
+                    {
+                        <span style="color: var(--text-muted);">None</span>
+                    }
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Supervisory Dispute Review Action Card -->
@@ -99,7 +164,7 @@
             <div class="card-header">
                 <h3>Supervisor Dispute Review Required</h3>
                 <p style="margin-bottom: 0;">
-                    Citizen disputed the resolution on @Model.Complaint.DisputedAtUtc?.ToLocalTime().ToString("MMM dd, yyyy HH:mm").
+                    Citizen disputed the resolution on @(Model.Complaint.DisputedAtUtc.HasValue ? Model.Complaint.DisputedAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm") : "-").
                 </p>
             </div>
 
@@ -136,7 +201,7 @@
             <div class="card-header">
                 <h3>Supervisor Reopening Review Required</h3>
                 <p style="margin-bottom: 0;">
-                    Citizen requested reopening from prior closed status <strong>@(Model.Complaint.PreviousClosedStatus?.ToString() ?? "Closed")</strong> on @Model.Complaint.ReopenRequestedAtUtc?.ToLocalTime().ToString("MMM dd, yyyy HH:mm").
+                    Citizen requested reopening from prior closed status <strong>@(Model.Complaint.PreviousClosedStatus?.ToString() ?? "Closed")</strong> on @(Model.Complaint.ReopenRequestedAtUtc.HasValue ? Model.Complaint.ReopenRequestedAtUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm") : "-").
                 </p>
             </div>
 

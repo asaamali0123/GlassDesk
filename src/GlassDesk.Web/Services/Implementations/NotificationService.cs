@@ -248,6 +248,42 @@ public class NotificationService : INotificationService
         await InsertIdempotentlyAsync(batch, complaint.PublicComplaintId);
     }
 
+    public async Task CreateSlaOverdueNotificationsAsync(
+        Complaint complaint,
+        string slaType,
+        DateTime deadlineUtc,
+        string eventKeyPrefix)
+    {
+        var now = DateTime.UtcNow;
+        var batch = new List<Notification>();
+        var deptName = complaint.AssignedDepartmentName ?? "Assigned Department";
+        var priorityLabel = complaint.OfficialPriority?.ToString() ?? "Normal";
+
+        await AppendSupervisorNotificationsAsync(
+            batch,
+            complaint,
+            $"SlaOverdue{slaType}",
+            $"{eventKeyPrefix}:supervisor",
+            $"SLA Escalation ({slaType} Overdue): {complaint.PublicComplaintId}",
+            $"{slaType} SLA deadline ({deadlineUtc:yyyy-MM-dd HH:mm} UTC) breached for {priorityLabel}-priority complaint {complaint.PublicComplaintId} assigned to {deptName}.",
+            now);
+
+        if (!string.IsNullOrWhiteSpace(complaint.AssignedDepartmentId))
+        {
+            await AppendDepartmentOfficerNotificationsAsync(
+                batch,
+                complaint,
+                complaint.AssignedDepartmentId,
+                $"SlaOverdue{slaType}",
+                $"{eventKeyPrefix}:dept:{complaint.AssignedDepartmentId}",
+                $"Overdue {slaType} SLA Alert: {complaint.PublicComplaintId}",
+                $"{slaType} SLA deadline ({deadlineUtc:yyyy-MM-dd HH:mm} UTC) has passed for {priorityLabel}-priority complaint {complaint.PublicComplaintId}. Immediate attention required.",
+                now);
+        }
+
+        await InsertIdempotentlyAsync(batch, complaint.PublicComplaintId);
+    }
+
     public async Task<List<Notification>> GetUserNotificationsAsync(ClaimsPrincipal user, int limit = 50)
     {
         var filter = BuildUserAudienceFilter(user);
@@ -597,10 +633,6 @@ public class NotificationService : INotificationService
 
         if (user.IsInRole(UserRole.Supervisor.ToString()))
         {
-            // Phase 2.5 Strict Correction:
-            // Personal notifications match RecipientUserId == userId.
-            // Supervisor fallback broadcasts match TargetRole == Supervisor AND RecipientUserId == null.
-            // Never grant access to another Supervisor's personal notification merely by having the Supervisor role.
             var supervisorFallbackFilter = Builders<Notification>.Filter.And(
                 Builders<Notification>.Filter.Eq(n => n.RecipientUserId, null),
                 Builders<Notification>.Filter.Eq(n => n.TargetRole, UserRole.Supervisor)

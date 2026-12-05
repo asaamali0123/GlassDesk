@@ -32,6 +32,7 @@ public class DatabaseSeeder
 
         await _context.EnsureIndexesAsync();
 
+        // 1. Seed Departments (all environments)
         var existingDepts = await _context.Departments.Find(_ => true).ToListAsync();
         if (existingDepts.Count == 0)
         {
@@ -51,6 +52,7 @@ public class DatabaseSeeder
 
         var deptDict = existingDepts.ToDictionary(d => d.Code, d => d);
 
+        // 2. Seed Categories (all environments)
         var categoryCount = await _context.Categories.CountDocumentsAsync(_ => true);
         if (categoryCount == 0)
         {
@@ -94,7 +96,39 @@ public class DatabaseSeeder
             _logger.LogInformation("Seeded 14 predefined complaint categories.");
         }
 
-        // Seed academic demo accounts ONLY in Development
+        // 3. Seed Default SLA Policy (all environments)
+        var existingSla = await _context.SlaSettings.Find(s => s.PolicyKey == "default").FirstOrDefaultAsync();
+        if (existingSla == null)
+        {
+            var defaultSla = new SlaSettings
+            {
+                Id = ObjectId.GenerateNewId().ToString(),
+                PolicyKey = "default",
+                Version = 1,
+                CriticalAckHours = 2,
+                CriticalResolutionHours = 24,
+                HighAckHours = 4,
+                HighResolutionHours = 48,
+                NormalAckHours = 8,
+                NormalResolutionHours = 120,
+                LowAckHours = 24,
+                LowResolutionHours = 240,
+                UpdatedAtUtc = DateTime.UtcNow,
+                UpdatedByName = "System Baseline Seed"
+            };
+
+            try
+            {
+                await _context.SlaSettings.InsertOneAsync(defaultSla);
+                _logger.LogInformation("Seeded default SLA settings (2h/24h, 4h/48h, 8h/5d, 24h/10d).");
+            }
+            catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+            {
+                // Safe under concurrent startup
+            }
+        }
+
+        // 4. Seed Academic Demo Accounts ONLY in Development
         if (_environment.IsDevelopment())
         {
             var userCount = await _context.Users.CountDocumentsAsync(_ => true);

@@ -1,0 +1,112 @@
+﻿@model GlassDesk.Web.Models.ViewModels.AdminStaffIndexViewModel
+@using GlassDesk.Web.Domain.Enums
+@{
+    ViewData["Title"] = "Administrator - Staff Account Management";
+}
+
+<div style="margin-bottom: 2rem;">
+    <!-- Admin Header & Sub-navigation -->
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
+                System Administration &bull; Staff Lifecycle
+            </span>
+            <h2>Staff Account Management</h2>
+            <p style="margin-bottom: 0;">Provision staff accounts, assign roles and municipal departments, and manage active access. Citizens register separately.</p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <a asp-action="CreateStaff" class="btn btn-primary">+ Create Staff Account</a>
+            <a asp-action="SlaSettings" class="btn btn-secondary">SLA Settings</a>
+            <a asp-action="AuditLogs" class="btn btn-secondary">System Audit Logs</a>
+        </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+        <div class="card" style="padding: 1rem 1.25rem;">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Total Staff Accounts</div>
+            <div style="font-size: 1.75rem; font-weight: 700; margin-top: 0.25rem;">@Model.StaffAccounts.Count</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-resolved-text);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Active Staff</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-resolved-text); margin-top: 0.25rem;">@Model.ActiveStaffCount</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--brand-primary);">
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Active Administrators</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--brand-primary); margin-top: 0.25rem;">@Model.ActiveAdminCount</div>
+        </div>
+    </div>
+
+    <div class="card" style="padding: 0; overflow-x: auto;">
+        <table class="data-table" style="margin-top: 0;">
+            <thead>
+                <tr>
+                    <th>Name &amp; Email</th>
+                    <th>Role</th>
+                    <th>Department</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th style="text-align: right;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model.StaffAccounts)
+                {
+                    bool isLastActiveAdmin = u.Role == UserRole.Administrator && u.IsActive && Model.ActiveAdminCount <= 1;
+                    <tr>
+                        <td>
+                            <div style="font-weight: 600; color: var(--text-primary);">@u.FullName</div>
+                            <div style="font-size: 0.8rem; color: var(--text-muted);">@u.Email</div>
+                        </td>
+                        <td>
+                            <span class="role-badge">@u.Role</span>
+                        </td>
+                        <td style="font-size: 0.85rem; color: var(--text-secondary);">
+                            @(string.IsNullOrEmpty(u.DepartmentName) ? "—" : u.DepartmentName)
+                        </td>
+                        <td>
+                            @if (u.IsActive)
+                            {
+                                <span class="badge badge-resolved">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-critical">Inactive</span>
+                            }
+                        </td>
+                        <td style="font-size: 0.8rem; color: var(--text-muted);">
+                            @u.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy")
+                        </td>
+                        <td style="text-align: right;">
+                            <div style="display: inline-flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                                <a asp-action="EditStaff" asp-route-id="@u.Id" class="btn btn-secondary" style="padding: 0.3rem 0.7rem; font-size: 0.8rem;">
+                                    Edit
+                                </a>
+
+                                @if (isLastActiveAdmin)
+                                {
+                                    <span class="badge badge-assigned" title="The last active Administrator cannot be deactivated.">
+                                        Protected Admin
+                                    </span>
+                                }
+                                else
+                                {
+                                    <form asp-action="ToggleStaffActive" method="post" style="margin: 0; display: inline;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@u.Id" />
+                                        <input type="hidden" name="activate" value="@(u.IsActive ? "false" : "true")" />
+                                        <button type="submit"
+                                                class="btn @(u.IsActive ? "btn-danger" : "btn-primary")"
+                                                style="padding: 0.3rem 0.7rem; font-size: 0.8rem;">
+                                            @(u.IsActive ? "Deactivate" : "Activate")
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

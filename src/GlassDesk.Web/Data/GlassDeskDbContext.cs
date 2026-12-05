@@ -14,7 +14,6 @@ public class GlassDeskDbContext
         _database = client.GetDatabase(settings.Value.DatabaseName);
     }
 
-    // Typed collections matching our domain
     public IMongoCollection<User> Users =>
         _database.GetCollection<User>("users");
 
@@ -39,12 +38,18 @@ public class GlassDeskDbContext
     public IMongoCollection<ComplaintFeedback> ComplaintFeedbacks =>
         _database.GetCollection<ComplaintFeedback>("complaintFeedback");
 
+    public IMongoCollection<SlaSettings> SlaSettings =>
+        _database.GetCollection<SlaSettings>("slaSettings");
+
+    public IMongoCollection<SystemAuditLog> SystemAuditLogs =>
+        _database.GetCollection<SystemAuditLog>("systemAuditLogs");
+
     /// <summary>
     /// Creates essential MongoDB indexes if they do not already exist.
     /// </summary>
     public async Task EnsureIndexesAsync()
     {
-        // 1. Unique index on PublicComplaintId, queue queries & review deadline polling index
+        // 1. Complaints indexes
         var complaintIndexBuilder = Builders<Complaint>.IndexKeys;
         var publicIdIndexModel = new CreateIndexModel<Complaint>(
             complaintIndexBuilder.Ascending(c => c.PublicComplaintId),
@@ -62,16 +67,26 @@ public class GlassDeskDbContext
             complaintIndexBuilder.Ascending(c => c.Status).Ascending(c => c.ReviewDeadlineUtc),
             new CreateIndexOptions { Name = "ix_complaints_review_deadline" }
         );
+        var ackSlaIndexModel = new CreateIndexModel<Complaint>(
+            complaintIndexBuilder.Ascending(c => c.Status).Ascending(c => c.AckDeadlineUtc),
+            new CreateIndexOptions { Name = "ix_complaints_ack_sla" }
+        );
+        var resSlaIndexModel = new CreateIndexModel<Complaint>(
+            complaintIndexBuilder.Ascending(c => c.Status).Ascending(c => c.ResolutionSlaDeadlineUtc),
+            new CreateIndexOptions { Name = "ix_complaints_res_sla" }
+        );
 
         await Complaints.Indexes.CreateManyAsync(new[]
         {
             publicIdIndexModel,
             citizenIndexModel,
             statusDeptIndexModel,
-            reviewDeadlineIndexModel
+            reviewDeadlineIndexModel,
+            ackSlaIndexModel,
+            resSlaIndexModel
         });
 
-        // 2. Unique index on NormalizedEmail for Users
+        // 2. Users unique email index
         var userIndexBuilder = Builders<User>.IndexKeys;
         var emailIndexModel = new CreateIndexModel<User>(
             userIndexBuilder.Ascending(u => u.NormalizedEmail),
@@ -80,7 +95,7 @@ public class GlassDeskDbContext
 
         await Users.Indexes.CreateOneAsync(emailIndexModel);
 
-        // 3. Indexes on ComplaintActions for timeline and Supervisor analytics
+        // 3. ComplaintActions indexes
         var actionIndexBuilder = Builders<ComplaintAction>.IndexKeys;
         var actionTimelineModel = new CreateIndexModel<ComplaintAction>(
             actionIndexBuilder.Ascending(a => a.ComplaintId).Ascending(a => a.TimestampUtc),
@@ -97,7 +112,7 @@ public class GlassDeskDbContext
             actionTypeTimestampModel
         });
 
-        // 4. Indexes on Notifications for recipient, department, and idempotent EventKey
+        // 4. Notifications indexes
         var notifIndexBuilder = Builders<Notification>.IndexKeys;
         var notifRecipientModel = new CreateIndexModel<Notification>(
             notifIndexBuilder.Ascending(n => n.RecipientUserId).Ascending(n => n.IsRead).Descending(n => n.CreatedAtUtc),
@@ -119,7 +134,7 @@ public class GlassDeskDbContext
             notifEventKeyModel
         });
 
-        // 5. Indexes on EvidenceAttachments
+        // 5. EvidenceAttachments indexes
         var evidenceIndexBuilder = Builders<EvidenceAttachment>.IndexKeys;
         var evidenceComplaintModel = new CreateIndexModel<EvidenceAttachment>(
             evidenceIndexBuilder.Ascending(e => e.ComplaintId).Ascending(e => e.IsDeleted).Ascending(e => e.UploadedAtUtc),
@@ -136,7 +151,7 @@ public class GlassDeskDbContext
             evidenceResolutionModel
         });
 
-        // 6. Unique index on ComplaintFeedback.ComplaintId (1 feedback per complaint)
+        // 6. ComplaintFeedback unique index
         var feedbackIndexBuilder = Builders<ComplaintFeedback>.IndexKeys;
         var feedbackComplaintModel = new CreateIndexModel<ComplaintFeedback>(
             feedbackIndexBuilder.Ascending(f => f.ComplaintId),
@@ -144,5 +159,31 @@ public class GlassDeskDbContext
         );
 
         await ComplaintFeedbacks.Indexes.CreateOneAsync(feedbackComplaintModel);
+
+        // 7. SlaSettings unique policy key index
+        var slaIndexBuilder = Builders<SlaSettings>.IndexKeys;
+        var slaPolicyKeyModel = new CreateIndexModel<SlaSettings>(
+            slaIndexBuilder.Ascending(s => s.PolicyKey),
+            new CreateIndexOptions { Unique = true, Name = "ux_sla_policy_key" }
+        );
+
+        await SlaSettings.Indexes.CreateOneAsync(slaPolicyKeyModel);
+
+        // 8. SystemAuditLogs indexes
+        var auditIndexBuilder = Builders<SystemAuditLog>.IndexKeys;
+        var auditTimeModel = new CreateIndexModel<SystemAuditLog>(
+            auditIndexBuilder.Descending(a => a.TimestampUtc),
+            new CreateIndexOptions { Name = "ix_sysaudit_timestamp" }
+        );
+        var auditEventModel = new CreateIndexModel<SystemAuditLog>(
+            auditIndexBuilder.Ascending(a => a.EventType).Descending(a => a.TimestampUtc),
+            new CreateIndexOptions { Name = "ix_sysaudit_event" }
+        );
+
+        await SystemAuditLogs.Indexes.CreateManyAsync(new[]
+        {
+            auditTimeModel,
+            auditEventModel
+        });
     }
 }

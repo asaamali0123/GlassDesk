@@ -1,0 +1,68 @@
+﻿@model GlassDesk.Web.Models.ViewModels.AdminAuditLogsViewModel
+@{
+    ViewData["Title"] = "Administrator - System Audit Logs";
+}
+
+<div style="margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
+                System Administration &bull; Append-Only Audit
+            </span>
+            <h2>System Audit Logs</h2>
+            <p style="margin-bottom: 0;">Administrative actions for staff lifecycle and SLA configuration (kept separate from ComplaintActions).</p>
+        </div>
+        <div style="display: flex; gap: 0.5rem;">
+            <a asp-action="Staff" class="btn btn-secondary">Staff Management</a>
+            <a asp-action="SlaSettings" class="btn btn-secondary">SLA Settings</a>
+        </div>
+    </div>
+
+    <div class="card" style="padding: 0; overflow-x: auto;">
+        @if (!Model.Logs.Any())
+        {
+            <div style="padding: 2.5rem; text-align: center; color: var(--text-muted);">
+                No administrative audit events recorded yet.
+            </div>
+        }
+        else
+        {
+            <table class="data-table" style="margin-top: 0;">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Event</th>
+                        <th>Actor</th>
+                        <th>Target</th>
+                        <th>Summary &amp; Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in Model.Logs)
+                    {
+                        <tr>
+                            <td style="font-size: 0.8rem; color: var(--text-muted); white-space: nowrap;">
+                                @log.TimestampUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm:ss")
+                            </td>
+                            <td>
+                                <span class="badge badge-assigned">@log.EventType</span>
+                            </td>
+                            <td style="font-size: 0.85rem;">
+                                <strong>@log.ActorName</strong>
+                                <div style="font-size: 0.75rem; color: var(--text-muted);">@log.ActorRole</div>
+                            </td>
+                            <td style="font-size: 0.85rem;">@log.TargetDisplay</td>
+                            <td style="font-size: 0.85rem;">
+                                <div>@log.Summary</div>
+                                @if (!string.IsNullOrEmpty(log.Details))
+                                {
+                                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;">@log.Details</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>

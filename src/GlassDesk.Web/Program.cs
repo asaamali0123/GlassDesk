@@ -1,5 +1,7 @@
 using GlassDesk.Web.Data;
 using GlassDesk.Web.Infrastructure;
+using GlassDesk.Web.Services.Interfaces;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -9,7 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
 builder.Services.AddMemoryCache();
 
-// Phase 2.5: Allow valid 5 x 10 MB evidence batches plus multipart boundary/form overhead (55 MB)
+// Allow valid 5 x 10 MB evidence batches plus multipart boundary/form overhead (55 MB)
 builder.Services.Configure<FormOptions>(options =>
 {
     options.MultipartBodyLengthLimit = EvidenceStorageSettings.DefaultMaxMultipartRequestBodyBytes;
@@ -29,18 +31,28 @@ builder.Services.Configure<EvidenceStorageSettings>(
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GlassDeskDbContext>();
 builder.Services.AddSingleton<IPasswordService, PasswordService>();
-builder.Services.AddSingleton<GlassDesk.Web.Services.Interfaces.IProtectedEvidenceStorage,
+builder.Services.AddSingleton<IProtectedEvidenceStorage,
                               GlassDesk.Web.Services.Implementations.LocalProtectedEvidenceStorage>();
 builder.Services.AddScoped<DatabaseSeeder>();
-builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.INotificationService,
+builder.Services.AddScoped<ISystemAuditService,
+                           GlassDesk.Web.Services.Implementations.SystemAuditService>();
+builder.Services.AddScoped<INotificationService,
                            GlassDesk.Web.Services.Implementations.NotificationService>();
-builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IEvidenceService,
+builder.Services.AddScoped<IEvidenceService,
                            GlassDesk.Web.Services.Implementations.EvidenceService>();
-builder.Services.AddScoped<GlassDesk.Web.Services.Interfaces.IComplaintWorkflowService,
+builder.Services.AddScoped<ISlaService,
+                           GlassDesk.Web.Services.Implementations.SlaService>();
+builder.Services.AddScoped<IAdminStaffService,
+                           GlassDesk.Web.Services.Implementations.AdminStaffService>();
+builder.Services.AddScoped<IPublicLookupService,
+                           GlassDesk.Web.Services.Implementations.PublicLookupService>();
+builder.Services.AddScoped<IReportService,
+                           GlassDesk.Web.Services.Implementations.ReportService>();
+builder.Services.AddScoped<IComplaintWorkflowService,
                            GlassDesk.Web.Services.Implementations.ComplaintWorkflowService>();
 builder.Services.AddHostedService<GlassDesk.Web.Services.Implementations.ReviewDeadlineBackgroundService>();
 
-// 3. Configure Cookie-based Authentication
+// 3. Configure Cookie-based Authentication with immediate deactivated/modified account invalidation
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -52,6 +64,19 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.SlidingExpiration = true;
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnValidatePrincipal = async context =>
+            {
+                var staffService = context.HttpContext.RequestServices.GetRequiredService<IAdminStaffService>();
+                var isValid = await staffService.IsPrincipalStillValidAsync(context.Principal);
+                if (!isValid)
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -65,7 +90,7 @@ using (var scope = app.Services.CreateScope())
     try
     {
         await seeder.SeedAsync();
-        _ = scope.ServiceProvider.GetRequiredService<GlassDesk.Web.Services.Interfaces.IProtectedEvidenceStorage>();
+        _ = scope.ServiceProvider.GetRequiredService<IProtectedEvidenceStorage>();
     }
     catch (Exception ex)
     {

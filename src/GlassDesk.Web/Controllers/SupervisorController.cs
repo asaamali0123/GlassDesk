@@ -17,15 +17,21 @@ public class SupervisorController : Controller
     private readonly GlassDeskDbContext _context;
     private readonly IEvidenceService? _evidenceService;
     private readonly IComplaintWorkflowService? _workflowService;
+    private readonly ISlaService? _slaService;
+    private readonly TimeProvider _timeProvider;
 
     public SupervisorController(
         GlassDeskDbContext context,
         IEvidenceService? evidenceService = null,
-        IComplaintWorkflowService? workflowService = null)
+        IComplaintWorkflowService? workflowService = null,
+        ISlaService? slaService = null,
+        TimeProvider? timeProvider = null)
     {
         _context = context;
         _evidenceService = evidenceService;
         _workflowService = workflowService;
+        _slaService = slaService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet]
@@ -129,6 +135,20 @@ public class SupervisorController : Controller
             .SortBy(c => c.ReopenRequestedAtUtc)
             .ToListAsync();
 
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var activeComplaints = await _context.Complaints
+            .Find(c => c.Status == ComplaintStatus.VerifiedAssigned ||
+                       c.Status == ComplaintStatus.Transferred ||
+                       c.Status == ComplaintStatus.Reopened ||
+                       c.Status == ComplaintStatus.InProgress)
+            .SortByDescending(c => c.OfficialPriority)
+            .ThenBy(c => c.CreatedAtUtc)
+            .ToListAsync();
+
+        var overdueComplaints = activeComplaints
+            .Where(c => (_slaService?.IsAckOverdue(c, now) ?? false) || (_slaService?.IsResolutionOverdue(c, now) ?? false))
+            .ToList();
+
         var recentDecisions = await _context.Complaints
             .Find(c => c.SupervisorDecisionAtUtc != null)
             .SortByDescending(c => c.SupervisorDecisionAtUtc)
@@ -139,6 +159,7 @@ public class SupervisorController : Controller
         {
             DisputedComplaints = disputed,
             ReopeningRequests = reopeningRequests,
+            OverdueComplaints = overdueComplaints,
             RecentReviewedDecisions = recentDecisions
         };
 
@@ -178,11 +199,14 @@ public class SupervisorController : Controller
             }
         }
 
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var viewModel = new SupervisorComplaintAuditViewModel
         {
             Complaint = complaint,
             Timeline = timeline,
-            EvidenceItems = evidenceItems
+            EvidenceItems = evidenceItems,
+            IsAckOverdue = _slaService?.IsAckOverdue(complaint, now) ?? false,
+            IsResolutionOverdue = _slaService?.IsResolutionOverdue(complaint, now) ?? false
         };
 
         return View(viewModel);

@@ -41,6 +41,7 @@
             <!-- Role-Specific Navigation Links -->
             <ul class="nav-links">
                 <li><a class="nav-link" asp-controller="Home" asp-action="Index">Home</a></li>
+                <li><a class="nav-link" asp-controller="Home" asp-action="Track">Track Complaint</a></li>
 
                 @if (User.Identity?.IsAuthenticated == true)
                 {
@@ -56,15 +57,20 @@
                     @if (User.IsInRole("DepartmentOfficer"))
                     {
                         <li><a class="nav-link" asp-controller="Department" asp-action="Queue">Department Tasks</a></li>
+                        <li><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports</a></li>
                     }
                     @if (User.IsInRole("Supervisor"))
                     {
-                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Reviews">Disputes &amp; Reopenings</a></li>
+                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Reviews">Disputes &amp; Overdue</a></li>
                         <li><a class="nav-link" asp-controller="Supervisor" asp-action="Transfers">Transfer Oversight</a></li>
+                        <li><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports</a></li>
                     }
                     @if (User.IsInRole("Administrator"))
                     {
-                        <li><a class="nav-link" href="#" style="opacity: 0.6; cursor: not-allowed;" title="Admin Settings (Phase 4)">Admin Panel</a></li>
+                        <li><a class="nav-link" asp-controller="Admin" asp-action="Staff">Staff</a></li>
+                        <li><a class="nav-link" asp-controller="Admin" asp-action="SlaSettings">SLA Settings</a></li>
+                        <li><a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">Audit Logs</a></li>
+                        <li><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports</a></li>
                     }
                 }
             </ul>

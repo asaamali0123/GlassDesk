@@ -1,0 +1,65 @@
+﻿@model GlassDesk.Web.Models.ViewModels.EditStaffViewModel
+@{
+    ViewData["Title"] = $"Edit Staff - {Model.Email}";
+}
+
+<div style="max-width: 680px; margin: 1.5rem auto;">
+    <div style="margin-bottom: 1rem;">
+        <a asp-action="Staff" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
+            &larr; Back to Staff Management
+        </a>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="role-badge" style="margin-bottom: 0.4rem; display: inline-block;">Administrator Action</span>
+            <h2>Edit Staff Role &amp; Assignment</h2>
+            <p style="margin-bottom: 0;">
+                Account: <strong>@Model.Email</strong> &bull;
+                Status: <strong>@(Model.IsActive ? "Active" : "Inactive")</strong>
+            </p>
+        </div>
+
+        <form asp-action="EditStaff" method="post" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="UserId" />
+            <input type="hidden" asp-for="Email" />
+            <input type="hidden" asp-for="IsActive" />
+
+            <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+
+            <div class="form-group">
+                <label asp-for="FullName" class="form-label"></label>
+                <input asp-for="FullName" class="form-control" />
+                <span asp-validation-for="FullName" class="validation-error"></span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label asp-for="Role" class="form-label"></label>
+                    <select asp-for="Role" asp-items="Model.RoleOptions" class="form-select"></select>
+                    <span asp-validation-for="Role" class="validation-error"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="DepartmentId" class="form-label"></label>
+                    <select asp-for="DepartmentId" asp-items="Model.DepartmentOptions" class="form-select">
+                        <option value="">-- Not Applicable / Select Dept --</option>
+                    </select>
+                    <span asp-validation-for="DepartmentId" class="validation-error"></span>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                <a asp-action="Staff" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.5rem;">
+                    Save Changes &rarr;
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

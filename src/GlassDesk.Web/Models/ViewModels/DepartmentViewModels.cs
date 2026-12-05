@@ -1,6 +1,4 @@
-﻿
-
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 
@@ -19,6 +17,9 @@ public class DepartmentQueueViewModel
     public int ReopenedCount { get; set; }
     public int InProgressCount { get; set; }
 
+    public HashSet<string> OverdueComplaintIds { get; set; } = new();
+    public int OverdueCount => OverdueComplaintIds.Count;
+
     public int TotalCount => AllActiveCount > 0 ? AllActiveCount : Complaints.Count;
 }
 
@@ -33,6 +34,9 @@ public class DepartmentComplaintDetailViewModel
     public List<EvidenceItemViewModel> EvidenceItems { get; set; } = new();
     public DepartmentEvidenceUploadViewModel EvidenceUploadModel { get; set; } = new();
     public bool HasValidResolutionEvidence { get; set; }
+
+    public bool IsAckOverdue { get; set; }
+    public bool IsResolutionOverdue { get; set; }
 }
 
 public class AddProgressUpdateViewModel

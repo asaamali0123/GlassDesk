@@ -1,0 +1,74 @@
+﻿@model GlassDesk.Web.Models.ViewModels.CreateStaffViewModel
+@{
+    ViewData["Title"] = "Create Staff Account";
+}
+
+<div style="max-width: 680px; margin: 1.5rem auto;">
+    <div style="margin-bottom: 1rem;">
+        <a asp-action="Staff" class="btn btn-secondary" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">
+            &larr; Back to Staff Management
+        </a>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="role-badge" style="margin-bottom: 0.4rem; display: inline-block;">Administrator Action</span>
+            <h2>Provision New Staff Account</h2>
+            <p style="margin-bottom: 0;">Create an authorized staff account. Passwords are hashed immediately via PBKDF2 and never stored in plaintext.</p>
+        </div>
+
+        <form asp-action="CreateStaff" method="post" novalidate>
+            @Html.AntiForgeryToken()
+
+            <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+
+            <div class="form-group">
+                <label asp-for="FullName" class="form-label"></label>
+                <input asp-for="FullName" class="form-control" placeholder="e.g. Ayesha Siddiqui" autofocus />
+                <span asp-validation-for="FullName" class="validation-error"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email" class="form-control" placeholder="e.g. dept.health@glassdesk.local" />
+                <span asp-validation-for="Email" class="validation-error"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Password" class="form-label"></label>
+                <input asp-for="Password" class="form-control" placeholder="Minimum 12 characters" autocomplete="new-password" />
+                <span asp-validation-for="Password" class="validation-error"></span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label asp-for="Role" class="form-label"></label>
+                    <select asp-for="Role" asp-items="Model.RoleOptions" class="form-select"></select>
+                    <span asp-validation-for="Role" class="validation-error"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="DepartmentId" class="form-label"></label>
+                    <select asp-for="DepartmentId" asp-items="Model.DepartmentOptions" class="form-select">
+                        <option value="">-- Not Applicable / Select Dept --</option>
+                    </select>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                        Required when role is <strong>Department Officer</strong>; ignored for other staff roles.
+                    </span>
+                    <span asp-validation-for="DepartmentId" class="validation-error"></span>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                <a asp-action="Staff" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.5rem;">
+                    Create Staff Account &rarr;
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
