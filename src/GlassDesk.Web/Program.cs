@@ -1,14 +1,24 @@
 using GlassDesk.Web.Data;
-using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Infrastructure;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Add MVC Controllers and Views
 builder.Services.AddControllersWithViews();
 builder.Services.AddMemoryCache();
+
+// Phase 2.5: Allow valid 5 x 10 MB evidence batches plus multipart boundary/form overhead (55 MB)
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = EvidenceStorageSettings.DefaultMaxMultipartRequestBodyBytes;
+});
+
+builder.WebHost.ConfigureKestrel(serverOptions =>
+{
+    serverOptions.Limits.MaxRequestBodySize = EvidenceStorageSettings.DefaultMaxMultipartRequestBodyBytes;
+});
 
 // 2. Configure MongoDB, Protected Evidence Storage, TimeProvider & Services
 builder.Services.Configure<MongoDbSettings>(

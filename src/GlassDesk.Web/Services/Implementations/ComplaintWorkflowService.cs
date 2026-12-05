@@ -215,7 +215,16 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             .Set(c => c.AssignedDepartmentName, department.Name)
             .Set(c => c.UpdatedAtUtc, now);
 
-        await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, update);
+        var updateResult = await _context.Complaints.UpdateOneAsync(
+            c => c.Id == complaint.Id && (c.Status == ComplaintStatus.Submitted || c.Status == ComplaintStatus.UnderVerification),
+            update
+        );
+
+        if (updateResult.ModifiedCount == 0)
+        {
+            _logger.LogWarning("Atomic verification CAS failed: Complaint {PublicId} status changed concurrently.", complaint.PublicComplaintId);
+            return WorkflowResult<Complaint>.Fail("Verification failed: Complaint status has changed or was verified concurrently.");
+        }
 
         var action = new ComplaintAction
         {
@@ -249,7 +258,9 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.AssignedDepartmentName, previousDeptName)
                 .Set(c => c.UpdatedAtUtc, previousUpdatedAt);
 
-            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id && c.Status == ComplaintStatus.VerifiedAssigned && c.UpdatedAtUtc == now,
+                rollback);
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the action history. Verification was rolled back.");
         }
 
@@ -377,7 +388,9 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.AcknowledgedAtUtc, previousAcknowledgedAt)
                 .Set(c => c.UpdatedAtUtc, previousUpdatedAt);
 
-            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id && c.Status == ComplaintStatus.InProgress && c.UpdatedAtUtc == now,
+                rollback);
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the action history. Acknowledgment was rolled back.");
         }
 
@@ -432,10 +445,17 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var now = UtcNow();
         var previousUpdatedAt = complaint.UpdatedAtUtc;
 
-        await _context.Complaints.UpdateOneAsync(
-            c => c.Id == complaint.Id,
+        // 1. Atomic CAS on Complaint confirming status == InProgress and owning department
+        var updateResult = await _context.Complaints.UpdateOneAsync(
+            c => c.Id == complaint.Id && c.AssignedDepartmentId == officerDeptId && c.Status == ComplaintStatus.InProgress,
             Builders<Complaint>.Update.Set(c => c.UpdatedAtUtc, now)
         );
+
+        if (updateResult.ModifiedCount == 0)
+        {
+            _logger.LogWarning("Atomic progress update CAS failed: Complaint {PublicId} status or department changed concurrently.", complaint.PublicComplaintId);
+            return WorkflowResult<Complaint>.Fail("Progress update failed: Complaint status has changed or was modified concurrently.");
+        }
 
         var officerId = officerUser.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
         var officerName = officerUser.Identity?.Name ?? "Department Officer";
@@ -465,10 +485,29 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         {
             _logger.LogError(ex, "Failed to insert progress update timeline action for {PublicId}. Rolling back UpdatedAtUtc.", complaint.PublicComplaintId);
             await _context.Complaints.UpdateOneAsync(
-                c => c.Id == complaint.Id,
+                c => c.Id == complaint.Id
+                     && c.AssignedDepartmentId == officerDeptId
+                     && c.Status == ComplaintStatus.InProgress
+                     && c.UpdatedAtUtc == now,
                 Builders<Complaint>.Update.Set(c => c.UpdatedAtUtc, previousUpdatedAt)
             );
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the progress update. Update was rolled back.");
+        }
+
+        // 2. Post-insert consistency verification: detect concurrent transfer or resolution between Complaint update and Action insert
+        var postCheck = await _context.Complaints
+            .Find(c => c.Id == complaint.Id)
+            .Project(c => new { c.Status, c.AssignedDepartmentId })
+            .FirstOrDefaultAsync();
+
+        if (postCheck == null || postCheck.Status != ComplaintStatus.InProgress || postCheck.AssignedDepartmentId != officerDeptId)
+        {
+            _logger.LogWarning(
+                "Concurrent state change detected after progress action insert on {PublicId} (Current Status={Status}, Dept={Dept}). Compensating action {ActionId}.",
+                complaint.PublicComplaintId, postCheck?.Status, postCheck?.AssignedDepartmentId, action.Id);
+
+            await _context.ComplaintActions.DeleteOneAsync(a => a.Id == action.Id);
+            return WorkflowResult<Complaint>.Fail("Progress update failed: Complaint status or department assignment changed concurrently.");
         }
 
         complaint.UpdatedAtUtc = now;
@@ -740,8 +779,6 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             return WorkflowResult<Complaint>.Fail($"Invalid workflow action: Resolution can only be submitted when status is 'InProgress'. Current status: '{complaint.Status}'.");
         }
 
-        // Mandatory resolution evidence validation via Module 3 IEvidenceService
-        // If complaint was reopened or dispute-upheld, require fresh ResolutionEvidence uploaded on/after ReopenedAtUtc
         if (_evidenceService == null)
         {
             return WorkflowResult<Complaint>.Fail("System error: Evidence validation service is unavailable.");
@@ -1754,7 +1791,6 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                  c.Status == ComplaintStatus.ClosedNoCitizenResponse ||
                  c.Status == ComplaintStatus.ResolvedSupervisorUpheld);
 
-        // Project ONLY Rating (never individual comments or CitizenIds) for privacy-safe aggregate stats
         var ratings = await _context.ComplaintFeedbacks
             .Find(_ => true)
             .Project(f => f.Rating)

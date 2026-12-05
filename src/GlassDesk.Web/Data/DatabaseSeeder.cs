@@ -1,6 +1,7 @@
 ﻿using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Infrastructure;
+using Microsoft.Extensions.Hosting;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -10,15 +11,18 @@ public class DatabaseSeeder
 {
     private readonly GlassDeskDbContext _context;
     private readonly IPasswordService _passwordService;
+    private readonly IWebHostEnvironment _environment;
     private readonly ILogger<DatabaseSeeder> _logger;
 
     public DatabaseSeeder(
         GlassDeskDbContext context,
         IPasswordService passwordService,
+        IWebHostEnvironment environment,
         ILogger<DatabaseSeeder> logger)
     {
         _context = context;
         _passwordService = passwordService;
+        _environment = environment;
         _logger = logger;
     }
 
@@ -26,10 +30,8 @@ public class DatabaseSeeder
     {
         _logger.LogInformation("--- Starting Glass Desk database verification and seed ---");
 
-        // 1. Ensure indexes
         await _context.EnsureIndexesAsync();
 
-        // 2. Seed Departments
         var existingDepts = await _context.Departments.Find(_ => true).ToListAsync();
         if (existingDepts.Count == 0)
         {
@@ -49,7 +51,6 @@ public class DatabaseSeeder
 
         var deptDict = existingDepts.ToDictionary(d => d.Code, d => d);
 
-        // 3. Seed Categories
         var categoryCount = await _context.Categories.CountDocumentsAsync(_ => true);
         if (categoryCount == 0)
         {
@@ -93,47 +94,54 @@ public class DatabaseSeeder
             _logger.LogInformation("Seeded 14 predefined complaint categories.");
         }
 
-        // 4. Seed Demo Accounts
-        var userCount = await _context.Users.CountDocumentsAsync(_ => true);
-        if (userCount == 0)
+        // Seed academic demo accounts ONLY in Development
+        if (_environment.IsDevelopment())
         {
-            const string defaultPassword = "GlassDesk2026!Pass";
-
-            User CreateUser(string email, string fullName, UserRole role, string? deptCode = null)
+            var userCount = await _context.Users.CountDocumentsAsync(_ => true);
+            if (userCount == 0)
             {
-                var user = new User
-                {
-                    Id = ObjectId.GenerateNewId().ToString(),
-                    Email = email,
-                    NormalizedEmail = email.ToUpperInvariant(),
-                    FullName = fullName,
-                    Role = role,
-                    IsActive = true,
-                    CreatedAtUtc = DateTime.UtcNow
-                };
+                const string defaultPassword = "GlassDesk2026!Pass";
 
-                if (deptCode != null && deptDict.TryGetValue(deptCode, out var d))
+                User CreateUser(string email, string fullName, UserRole role, string? deptCode = null)
                 {
-                    user.DepartmentId = d.Id;
-                    user.DepartmentName = d.Name;
+                    var user = new User
+                    {
+                        Id = ObjectId.GenerateNewId().ToString(),
+                        Email = email,
+                        NormalizedEmail = email.ToUpperInvariant(),
+                        FullName = fullName,
+                        Role = role,
+                        IsActive = true,
+                        CreatedAtUtc = DateTime.UtcNow
+                    };
+
+                    if (deptCode != null && deptDict.TryGetValue(deptCode, out var d))
+                    {
+                        user.DepartmentId = d.Id;
+                        user.DepartmentName = d.Name;
+                    }
+
+                    user.PasswordHash = _passwordService.HashPassword(user, defaultPassword);
+                    return user;
                 }
 
-                user.PasswordHash = _passwordService.HashPassword(user, defaultPassword);
-                return user;
+                var demoUsers = new List<User>
+                {
+                    CreateUser("admin@glassdesk.local", "System Administrator", UserRole.Administrator),
+                    CreateUser("verifier@glassdesk.local", "Chief Verification Officer", UserRole.VerificationOfficer),
+                    CreateUser("supervisor@glassdesk.local", "Civic Operations Supervisor", UserRole.Supervisor),
+                    CreateUser("dept.water@glassdesk.local", "Water & Sanitation Lead", UserRole.DepartmentOfficer, "WS"),
+                    CreateUser("dept.roads@glassdesk.local", "Roads & Transit Officer", UserRole.DepartmentOfficer, "TR"),
+                    CreateUser("citizen@glassdesk.local", "Demo Citizen Ahmed", UserRole.Citizen)
+                };
+
+                await _context.Users.InsertManyAsync(demoUsers);
+                _logger.LogInformation("Seeded 6 Development demo accounts.");
             }
-
-            var demoUsers = new List<User>
-            {
-                CreateUser("admin@glassdesk.local", "System Administrator", UserRole.Administrator),
-                CreateUser("verifier@glassdesk.local", "Chief Verification Officer", UserRole.VerificationOfficer),
-                CreateUser("supervisor@glassdesk.local", "Civic Operations Supervisor", UserRole.Supervisor),
-                CreateUser("dept.water@glassdesk.local", "Water & Sanitation Lead", UserRole.DepartmentOfficer, "WS"),
-                CreateUser("dept.roads@glassdesk.local", "Roads & Transit Officer", UserRole.DepartmentOfficer, "TR"),
-                CreateUser("citizen@glassdesk.local", "Demo Citizen Ahmed", UserRole.Citizen)
-            };
-
-            await _context.Users.InsertManyAsync(demoUsers);
-            _logger.LogInformation("Seeded 6 demo accounts with 12+ character security baseline.");
+        }
+        else
+        {
+            _logger.LogInformation("Non-Development environment detected; skipping demo credential account seeding.");
         }
 
         _logger.LogInformation("--- Seeding check completed ---");
