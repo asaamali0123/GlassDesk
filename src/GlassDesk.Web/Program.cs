@@ -23,11 +23,13 @@ builder.WebHost.ConfigureKestrel(serverOptions =>
     serverOptions.Limits.MaxRequestBodySize = EvidenceStorageSettings.DefaultMaxMultipartRequestBodyBytes;
 });
 
-// 2. Configure MongoDB, Protected Evidence Storage, TimeProvider & Services
+// 2. Configure MongoDB, Protected Evidence Storage, IDS Extraction, TimeProvider & Services
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection(MongoDbSettings.SectionName));
 builder.Services.Configure<EvidenceStorageSettings>(
     builder.Configuration.GetSection(EvidenceStorageSettings.SectionName));
+builder.Services.Configure<IdsExtractionSettings>(
+    builder.Configuration.GetSection(IdsExtractionSettings.SectionName));
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GlassDeskDbContext>();
@@ -55,6 +57,8 @@ builder.Services.AddScoped<IReportService,
                            GlassDesk.Web.Services.Implementations.ReportService>();
 builder.Services.AddScoped<IComplaintWorkflowService,
                            GlassDesk.Web.Services.Implementations.ComplaintWorkflowService>();
+builder.Services.AddScoped<IAnalyticsExtractionService,
+                           GlassDesk.Web.Services.Implementations.AnalyticsExtractionService>();
 builder.Services.AddHostedService<GlassDesk.Web.Services.Implementations.ReviewDeadlineBackgroundService>();
 
 // 3. Configure Cookie-based Authentication with immediate deactivated/modified account invalidation

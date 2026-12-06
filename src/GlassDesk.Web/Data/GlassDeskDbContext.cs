@@ -75,6 +75,14 @@ public class GlassDeskDbContext
             complaintIndexBuilder.Ascending(c => c.Status).Ascending(c => c.ResolutionSlaDeadlineUtc),
             new CreateIndexOptions { Name = "ix_complaints_res_sla" }
         );
+        var extractCreatedIndexModel = new CreateIndexModel<Complaint>(
+            complaintIndexBuilder.Ascending(c => c.CreatedAtUtc).Ascending(c => c.PublicComplaintId),
+            new CreateIndexOptions { Name = "ix_complaints_extract_created_pubid" }
+        );
+        var extractUpdatedIndexModel = new CreateIndexModel<Complaint>(
+            complaintIndexBuilder.Ascending(c => c.UpdatedAtUtc).Ascending(c => c.PublicComplaintId),
+            new CreateIndexOptions { Name = "ix_complaints_extract_updated_pubid" }
+        );
 
         await Complaints.Indexes.CreateManyAsync(new[]
         {
@@ -83,7 +91,9 @@ public class GlassDeskDbContext
             statusDeptIndexModel,
             reviewDeadlineIndexModel,
             ackSlaIndexModel,
-            resSlaIndexModel
+            resSlaIndexModel,
+            extractCreatedIndexModel,
+            extractUpdatedIndexModel
         });
 
         // 2. Users unique email index
