@@ -3,6 +3,7 @@ using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Infrastructure;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Bson;
@@ -16,6 +17,7 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
     private readonly ILogger<ComplaintWorkflowService> _logger;
     private readonly INotificationService? _notificationService;
     private readonly IEvidenceService? _evidenceService;
+    private readonly IPublicComplaintDictionaryCache? _dictionaryCache;
     private readonly TimeProvider _timeProvider;
     private readonly ISlaService _slaService;
     private const int MaxPublicIdGenerationAttempts = 5;
@@ -33,6 +35,7 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         ILogger<ComplaintWorkflowService> logger,
         INotificationService? notificationService = null,
         IEvidenceService? evidenceService = null,
+        IPublicComplaintDictionaryCache? dictionaryCache = null,
         TimeProvider? timeProvider = null,
         ISlaService? slaService = null)
     {
@@ -40,6 +43,7 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         _logger = logger;
         _notificationService = notificationService;
         _evidenceService = evidenceService;
+        _dictionaryCache = dictionaryCache;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _slaService = slaService ?? new SlaService(
             context,
@@ -322,6 +326,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.SlaPeriods = initialSlaPeriods;
         complaint.UpdatedAtUtc = now;
 
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
+
         _logger.LogInformation("Complaint {PublicId} successfully verified by {Verifier} and routed to {Dept}",
             complaint.PublicComplaintId, verifierName, department.Name);
 
@@ -460,6 +466,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.SlaPeriods = updatedPeriods;
         complaint.UpdatedAtUtc = now;
 
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
+
         _logger.LogInformation("Complaint {PublicId} successfully acknowledged from {FromStatus} by Officer {Officer} ({Dept})",
             complaint.PublicComplaintId, previousStatus, officerName, officerDeptId);
 
@@ -570,6 +578,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             return WorkflowResult<Complaint>.Fail("Progress update failed: Complaint status or department assignment changed concurrently.");
         }
 
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
+
         complaint.UpdatedAtUtc = now;
         _logger.LogInformation("Progress update added to complaint {PublicId} by Officer {Officer}", complaint.PublicComplaintId, officerName);
         return WorkflowResult<Complaint>.Ok(complaint);
@@ -674,8 +684,6 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var previousUpdatedAt = complaint.UpdatedAtUtc;
         var now = UtcNow();
 
-        // Phase 3 Rule: Fresh Acknowledgment SLA for destination department from TransferredAtUtc;
-        // preserve original Resolution SLA deadline and measurement start untouched.
         var policy = await _slaService.GetActivePolicyAsync();
         var priority = complaint.OfficialPriority ?? PriorityLevel.Normal;
         var (updatedPeriods, newAckDeadline) = _slaService.ApplyTransferAcknowledgmentReset(
@@ -750,7 +758,7 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         catch (Exception ex)
         {
             _logger.LogError(ex,
-                "Failed to insert timeline action for {PublicId} transfer. Rolling back complaint state.",
+                "Failed to insert timeline action for {PublicId}. Rolling back complaint state.",
                 complaint.PublicComplaintId);
 
             var rollback = Builders<Complaint>.Update
@@ -787,6 +795,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.AckSlaMet = null;
         complaint.SlaPeriods = updatedPeriods;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -901,7 +911,6 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var prevSlaPeriods = complaint.SlaPeriods;
         var prevUpdatedAt = complaint.UpdatedAtUtc;
 
-        // Phase 3 Rule: Stop Resolution SLA at ResolutionSubmittedAtUtc (exclude 7-day citizen review)
         var (updatedPeriods, resMet) = _slaService.CloseActiveResolutionPeriod(complaint.SlaPeriods, now);
         bool? effectiveResMet = complaint.ResolutionSlaDeadlineUtc.HasValue ? resMet : prevResMet;
 
@@ -980,6 +989,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.ResolutionSlaMet = effectiveResMet;
         complaint.SlaPeriods = updatedPeriods;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -1095,6 +1106,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.ClosedAtUtc = now;
         complaint.ClosureReason = closureReason;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -1212,6 +1225,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.DisputedAtUtc = now;
         complaint.UpdatedAtUtc = now;
 
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
+
         if (_notificationService != null)
         {
             try
@@ -1305,6 +1320,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             candidate.ClosureReason = closureReason;
             candidate.UpdatedAtUtc = now;
             closedCount++;
+
+            _dictionaryCache?.Invalidate(candidate.PublicComplaintId);
 
             if (_notificationService != null)
             {
@@ -1531,6 +1548,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             complaint.ClosureReason = "Supervisor upheld department resolution following dispute review.";
         }
 
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
+
         if (_notificationService != null)
         {
             try
@@ -1653,6 +1672,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.ReopenReason = reopenReason;
         complaint.ReopenRequestedAtUtc = now;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -1870,6 +1891,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             complaint.SlaPolicyVersion = newPolicyVer;
             complaint.SlaPeriods = reopenedSlaPeriods!;
         }
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {

@@ -189,6 +189,31 @@
         }
     </div>
 
+    <!-- DSA Component D: Advisory Duplicate Suggestions for Department Officer -->
+    @if (Model.DuplicateSuggestions != null && Model.DuplicateSuggestions.Any())
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-verification-text);">
+            <div class="card-header">
+                <span class="badge badge-verification" style="margin-bottom: 0.3rem;">Advisory Analysis</span>
+                <h3 style="margin-bottom: 0.2rem;">Related / Recurring Complaint Suggestions</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">
+                    Related reports identified in this locality. Advisory only — officer review required.
+                </p>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.65rem;">
+                @foreach (var sug in Model.DuplicateSuggestions)
+                {
+                    <div class="card" style="background-color: var(--bg-surface-elevated); padding: 0.75rem 1rem; margin-bottom: 0;">
+                        <span style="font-family: monospace; font-weight: 700; color: var(--brand-primary);">@sug.CandidatePublicComplaintId</span>
+                        <strong style="color: var(--text-primary); margin-left: 0.4rem;">@sug.CandidateTitle</strong>
+                        <span class="badge badge-verification" style="margin-left: 0.5rem;">@sug.SimilarityLevel (@sug.SimilarityPercentage%)</span>
+                        <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem;">@sug.MatchReason</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
     <!-- Operational Action Workspace -->
     @if (canAcknowledge)
     {

@@ -10,6 +10,8 @@ public class DepartmentQueueViewModel
     public string DepartmentName { get; set; } = string.Empty;
     public List<Complaint> Complaints { get; set; } = new();
     public string? CurrentFilter { get; set; }
+    public string? SearchQuery { get; set; }
+    public string? PriorityFilter { get; set; }
 
     public int AllActiveCount { get; set; }
     public int VerifiedAssignedCount { get; set; }
@@ -19,6 +21,9 @@ public class DepartmentQueueViewModel
 
     public HashSet<string> OverdueComplaintIds { get; set; } = new();
     public int OverdueCount => OverdueComplaintIds.Count;
+
+    // DSA Component A: Custom Heap Priority Queue Peek (Next Recommended Operational Task)
+    public Complaint? NextRecommendedTask { get; set; }
 
     public int TotalCount => AllActiveCount > 0 ? AllActiveCount : Complaints.Count;
 }
@@ -37,6 +42,9 @@ public class DepartmentComplaintDetailViewModel
 
     public bool IsAckOverdue { get; set; }
     public bool IsResolutionOverdue { get; set; }
+
+    // DSA Component D: Advisory Duplicate / Recurring Suggestions
+    public List<DuplicateSuggestionViewModel> DuplicateSuggestions { get; set; } = new();
 }
 
 public class AddProgressUpdateViewModel

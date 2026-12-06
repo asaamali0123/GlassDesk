@@ -3,6 +3,7 @@ using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Infrastructure;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Implementations;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Http;
@@ -85,14 +86,22 @@ public class Phase3Module1DeferredTests
         });
 
         var storage = new LocalProtectedEvidenceStorage(tempRoot);
+        var dictionaryCache = new PublicComplaintDictionaryCache(clock);
         var evidenceService = new EvidenceService(context, storage, storageOptions, loggerFactory.CreateLogger<EvidenceService>());
         var auditService = new SystemAuditService(context, clock);
         var notifService = new NotificationService(context, loggerFactory.CreateLogger<NotificationService>());
         var slaService = new SlaService(context, loggerFactory.CreateLogger<SlaService>(), notifService, auditService, clock);
         var staffService = new AdminStaffService(context, new PasswordService(), loggerFactory.CreateLogger<AdminStaffService>(), auditService, clock);
-        var lookupService = new PublicLookupService(context, memCache, clock);
+        var lookupService = new PublicLookupService(context, dictionaryCache, memCache, clock);
         var reportService = new ReportService(context, slaService, clock);
-        var workflowService = new ComplaintWorkflowService(context, loggerFactory.CreateLogger<ComplaintWorkflowService>(), notifService, evidenceService, clock, slaService);
+        var workflowService = new ComplaintWorkflowService(
+            context,
+            loggerFactory.CreateLogger<ComplaintWorkflowService>(),
+            notifService,
+            evidenceService,
+            dictionaryCache,
+            clock,
+            slaService);
 
         return (staffService, lookupService, slaService, reportService, workflowService, notifService, evidenceService, context, clock, tempRoot);
     }
@@ -114,7 +123,6 @@ public class Phase3Module1DeferredTests
 
         try
         {
-            // Non-admin denied
             var officer = CreatePrincipal("off_01", "Officer", UserRole.DepartmentOfficer);
             var unauthResult = await staffService.CreateStaffAsync(
                 new CreateStaffInput("New Staff", uniqueEmail, "GlassDesk2026!Pass", UserRole.VerificationOfficer, null),
@@ -122,21 +130,18 @@ public class Phase3Module1DeferredTests
             Assert.False(unauthResult.Success);
             Assert.Contains("Unauthorized", unauthResult.ErrorMessage);
 
-            // DepartmentOfficer requires valid active DepartmentId
             var missingDeptResult = await staffService.CreateStaffAsync(
                 new CreateStaffInput("Dept Staff", uniqueEmail, "GlassDesk2026!Pass", UserRole.DepartmentOfficer, null),
                 admin);
             Assert.False(missingDeptResult.Success);
             Assert.Contains("department must be assigned", missingDeptResult.ErrorMessage);
 
-            // Short password (< 12 chars) rejected
             var shortPassResult = await staffService.CreateStaffAsync(
                 new CreateStaffInput("Dept Staff", uniqueEmail, "ShortPass1!", UserRole.VerificationOfficer, null),
                 admin);
             Assert.False(shortPassResult.Success);
             Assert.Contains("at least 12 characters", shortPassResult.ErrorMessage);
 
-            // Valid staff creation succeeds
             var validResult = await staffService.CreateStaffAsync(
                 new CreateStaffInput("Valid Staff Officer", uniqueEmail, "GlassDesk2026!Pass", UserRole.DepartmentOfficer, dept.Id),
                 admin);
@@ -145,7 +150,6 @@ public class Phase3Module1DeferredTests
             Assert.Equal(dept.Id, validResult.Value.DepartmentId);
             Assert.True(validResult.Value.IsActive);
 
-            // SystemAuditLog recorded
             var audit = await context.SystemAuditLogs
                 .Find(a => a.TargetEntityId == validResult.Value.Id && a.EventType == "StaffCreated")
                 .FirstOrDefaultAsync();
@@ -241,11 +245,9 @@ public class Phase3Module1DeferredTests
             var validPrincipal = CreatePrincipal(tempUser.Id, tempUser.FullName, UserRole.DepartmentOfficer, dept.Id);
             Assert.True(await staffService.IsPrincipalStillValidAsync(validPrincipal));
 
-            // Deactivate account in MongoDB -> session immediately invalid
             await context.Users.UpdateOneAsync(u => u.Id == tempUser.Id, Builders<User>.Update.Set(u => u.IsActive, false));
             Assert.False(await staffService.IsPrincipalStillValidAsync(validPrincipal));
 
-            // Reactivate, but change Role to Supervisor in MongoDB -> old DepartmentOfficer session invalid
             await context.Users.UpdateOneAsync(u => u.Id == tempUser.Id,
                 Builders<User>.Update.Set(u => u.IsActive, true).Set(u => u.Role, UserRole.Supervisor));
             Assert.False(await staffService.IsPrincipalStillValidAsync(validPrincipal));
@@ -316,21 +318,18 @@ public class Phase3Module1DeferredTests
             Assert.True(result.Success);
             var dto = result.Value!;
 
-            // Allowed public fields present
             Assert.Equal(complaint.PublicComplaintId, dto.PublicComplaintId);
             Assert.Equal("Public Water Pipe Burst", dto.Title);
             Assert.Equal("Sector F-8/1", dto.ApproximateArea);
             Assert.Equal(ComplaintStatus.InProgress, dto.Status);
             Assert.Equal(dept.Name, dto.AssignedDepartmentName);
 
-            // Sensitive fields stripped / not present on DTO
             Assert.Null(dto.GetType().GetProperty("Description"));
             Assert.Null(dto.GetType().GetProperty("CitizenFullName"));
             Assert.Null(dto.GetType().GetProperty("CitizenEmail"));
             Assert.Null(dto.GetType().GetProperty("CitizenId"));
             Assert.Null(dto.GetType().GetProperty("Id"));
 
-            // Timeline items sanitized: zero ActorName or InternalNotes
             Assert.NotEmpty(dto.Timeline);
             Assert.Null(dto.Timeline[0].GetType().GetProperty("ActorName"));
             Assert.Null(dto.Timeline[0].GetType().GetProperty("InternalNotes"));
@@ -402,7 +401,6 @@ public class Phase3Module1DeferredTests
 
         try
         {
-            // 1. Initial verification & assignment: Critical priority (default 2h ack, 24h resolution)
             var verifyResult = await workflowService.VerifyAndAssignAsync(
                 new VerifyAndAssignInput(complaint.Id, deptA.Id, PriorityLevel.Critical, "Priority justified."),
                 verifier);
@@ -413,13 +411,11 @@ public class Phase3Module1DeferredTests
             Assert.Equal(startUtc.UtcDateTime.AddHours(24), c.ResolutionSlaDeadlineUtc);
             Assert.Equal(2, c.SlaPeriods.Count);
 
-            // 2. Acknowledge within 1 hour -> Ack SLA Met
             clock.Advance(TimeSpan.FromHours(1));
             var ackResult = await workflowService.AcknowledgeComplaintAsync(new AcknowledgeComplaintInput(complaint.Id), officerA);
             Assert.True(ackResult.Success);
             Assert.True(ackResult.Value!.AckSlaMet);
 
-            // 3. Transfer to Dept B: creates fresh 2h Ack SLA for Dept B; preserves original 24h Resolution SLA!
             clock.Advance(TimeSpan.FromHours(2));
             var transferResult = await workflowService.TransferComplaintAsync(
                 new TransferComplaintInput(complaint.Id, deptB.Id, "Transferring to Dept B for specialized repair."),
@@ -432,13 +428,11 @@ public class Phase3Module1DeferredTests
             Assert.Equal(startUtc.UtcDateTime.AddHours(24), transferred.ResolutionSlaDeadlineUtc);
             Assert.Null(transferred.AckSlaMet);
 
-            // 4. Dept B acknowledges
             clock.Advance(TimeSpan.FromHours(1));
             var ackBResult = await workflowService.AcknowledgeComplaintAsync(new AcknowledgeComplaintInput(complaint.Id), officerB);
             Assert.True(ackBResult.Success);
             Assert.True(ackBResult.Value!.AckSlaMet);
 
-            // 5. Submit resolution at 18h total elapsed (within original 24h) -> Resolution SLA Met
             clock.Advance(TimeSpan.FromHours(14));
             var uploadResult = await evidenceService.UploadEvidenceAsync(
                 new UploadEvidenceInput(
@@ -457,7 +451,6 @@ public class Phase3Module1DeferredTests
             Assert.True(resResult.Value!.ResolutionSlaMet);
             Assert.NotNull(resResult.Value.ResolutionSlaStoppedAtUtc);
 
-            // 6. Citizen disputes, Supervisor approves -> Reopened: resets BOTH Ack (2h) and Res (24h) from ReopenedAtUtc!
             var citizen = CreatePrincipal("cit_sla", "Citizen", UserRole.Citizen);
             await workflowService.DisputeResolutionAsync(new DisputeResolutionInput(complaint.Id, "Valve still leaking slightly."), citizen);
 
@@ -475,8 +468,6 @@ public class Phase3Module1DeferredTests
             Assert.Null(reopened.AckSlaMet);
             Assert.Null(reopened.ResolutionSlaStoppedAtUtc);
             Assert.Null(reopened.ResolutionSlaMet);
-
-            // Historical periods preserved without loss
             Assert.True(reopened.SlaPeriods.Count >= 4);
         }
         finally
@@ -530,16 +521,13 @@ public class Phase3Module1DeferredTests
 
         try
         {
-            // 1. Before deadline -> 0 overdue
             clock.Advance(TimeSpan.FromHours(1));
             Assert.Equal(0, await slaService.ProcessOverdueSlasAsync());
 
-            // 2. Past deadline -> flagged overdue, alerts sent
             clock.Advance(TimeSpan.FromHours(2));
             var alerts = await slaService.ProcessOverdueSlasAsync();
             Assert.True(alerts >= 1);
 
-            // 3. Second sweep -> idempotent, 0 duplicate alerts generated
             var secondSweep = await slaService.ProcessOverdueSlasAsync();
             Assert.Equal(0, secondSweep);
         }
@@ -567,26 +555,22 @@ public class Phase3Module1DeferredTests
 
         try
         {
-            // 1. Citizens and Verification Officers denied
             var citizen = CreatePrincipal("cit_rep", "Citizen", UserRole.Citizen);
             var verifier = CreatePrincipal("ver_rep", "Verifier", UserRole.VerificationOfficer);
             Assert.False((await reportService.GenerateOperationalReportAsync(new ReportFilterInput(null, null, null), citizen)).Success);
             Assert.False((await reportService.GenerateOperationalReportAsync(new ReportFilterInput(null, null, null), verifier)).Success);
 
-            // 2. Department Officer forced to own department on server (ignoring client filter)
             var officerA = CreatePrincipal("off_a", "Officer A", UserRole.DepartmentOfficer, deptA.Id, deptA.Name);
             var deptReport = await reportService.GenerateOperationalReportAsync(new ReportFilterInput(null, null, deptB.Id), officerA);
             Assert.True(deptReport.Success);
             Assert.False(deptReport.Value!.IsCrossDepartment);
             Assert.Equal(deptA.Name, deptReport.Value.ScopeLabel);
 
-            // 3. Admin & Supervisor can view cross-department report
             var admin = CreatePrincipal("adm_01", "Admin", UserRole.Administrator);
             var adminReport = await reportService.GenerateOperationalReportAsync(new ReportFilterInput(null, null, null), admin);
             Assert.True(adminReport.Success);
             Assert.True(adminReport.Value!.IsCrossDepartment);
 
-            // 4. CSV Export formula injection protection
             Assert.StartsWith("'", ReportService.SanitizeCsvCell("=1+1"));
             Assert.StartsWith("'", ReportService.SanitizeCsvCell("+cmd|' /C calc'!A0"));
             Assert.StartsWith("'", ReportService.SanitizeCsvCell("-2+3"));

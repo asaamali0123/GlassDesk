@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = $"Review Complaint {Model.PublicComplaintId}";
     var evidenceItems = ViewBag.EvidenceItems as List<EvidenceItemViewModel> ?? new List<EvidenceItemViewModel>();
+    var suggestions = ViewBag.DuplicateSuggestions as List<DuplicateSuggestionViewModel> ?? new List<DuplicateSuggestionViewModel>();
 }
 
 <div style="max-width: 860px; margin: 1.5rem auto;">
@@ -51,6 +52,45 @@
             <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0;">@Model.Description</p>
         </div>
     </div>
+
+    <!-- DSA Component D: Advisory Duplicate / Recurring Complaint Suggestions -->
+    @if (suggestions != null && suggestions.Any())
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-verification-text);">
+            <div class="card-header">
+                <span class="badge badge-verification" style="margin-bottom: 0.3rem;">Advisory Analysis</span>
+                <h3 style="margin-bottom: 0.2rem;">Potential Duplicate / Recurring Complaint Suggestions</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">
+                    The suggestion engine identified similar past reports based on category, locality, and title keywords. <strong>Advisory only — officer review required.</strong> Never auto-rejected or auto-merged.
+                </p>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                @foreach (var sug in suggestions)
+                {
+                    <div class="card" style="background-color: var(--bg-surface-elevated); padding: 0.85rem 1rem; border-left: 3px solid @(sug.SimilarityPercentage >= 70 ? "#ef4444" : "var(--status-verification-text)");">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
+                            <div>
+                                <span style="font-family: monospace; font-weight: 700; color: var(--brand-primary);">@sug.CandidatePublicComplaintId</span>
+                                <strong style="color: var(--text-primary); margin-left: 0.5rem;">@sug.CandidateTitle</strong>
+                                <div style="font-size: 0.82rem; color: var(--text-secondary); margin-top: 0.2rem;">
+                                    Category: @sug.CategoryName &bull; Area: @sug.ApproximateArea &bull; Status: @sug.Status
+                                </div>
+                                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem;">
+                                    Match Factors: @sug.MatchReason (&bull; Filed @sug.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy"))
+                                </div>
+                            </div>
+                            <div>
+                                <span class="badge @(sug.SimilarityPercentage >= 70 ? "badge-critical" : "badge-verification")">
+                                    @sug.SimilarityLevel (@sug.SimilarityPercentage%)
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
 
     <!-- Read-Only Submitted Evidence During Verification -->
     <div class="card" style="margin-bottom: 1.5rem;">

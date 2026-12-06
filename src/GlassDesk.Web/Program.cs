@@ -1,5 +1,6 @@
 using GlassDesk.Web.Data;
 using GlassDesk.Web.Infrastructure;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -33,6 +34,10 @@ builder.Services.AddSingleton<GlassDeskDbContext>();
 builder.Services.AddSingleton<IPasswordService, PasswordService>();
 builder.Services.AddSingleton<IProtectedEvidenceStorage,
                               GlassDesk.Web.Services.Implementations.LocalProtectedEvidenceStorage>();
+// DSA Component Registrations
+builder.Services.AddSingleton<IPublicComplaintDictionaryCache, PublicComplaintDictionaryCache>();
+builder.Services.AddScoped<IComplaintSimilarityEngine, ComplaintSimilarityEngine>();
+
 builder.Services.AddScoped<DatabaseSeeder>();
 builder.Services.AddScoped<ISystemAuditService,
                            GlassDesk.Web.Services.Implementations.SystemAuditService>();

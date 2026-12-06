@@ -2,15 +2,21 @@
 using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.Extensions.Caching.Memory;
 using MongoDB.Driver;
 
 namespace GlassDesk.Web.Services.Implementations;
 
+/// <summary>
+/// Public Lookup Service integrated with DSA Component B (IPublicComplaintDictionaryCache).
+/// Checks dictionary cache first for O(1) average lookup; falls back to MongoDB and populates cache.
+/// </summary>
 public class PublicLookupService : IPublicLookupService
 {
     private readonly GlassDeskDbContext _context;
+    private readonly IPublicComplaintDictionaryCache _dictionaryCache;
     private readonly IMemoryCache _memoryCache;
     private readonly TimeProvider _timeProvider;
 
@@ -20,10 +26,12 @@ public class PublicLookupService : IPublicLookupService
 
     public PublicLookupService(
         GlassDeskDbContext context,
+        IPublicComplaintDictionaryCache dictionaryCache,
         IMemoryCache memoryCache,
         TimeProvider? timeProvider = null)
     {
         _context = context;
+        _dictionaryCache = dictionaryCache;
         _memoryCache = memoryCache;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -39,11 +47,16 @@ public class PublicLookupService : IPublicLookupService
         var normalizedId = publicComplaintId?.Trim().ToUpperInvariant() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(normalizedId) || !PublicIdPattern.IsMatch(normalizedId))
         {
-            // Uniform error response prevents ID-format probing or enumeration hints
             return WorkflowResult<PublicComplaintLookupDto>.Fail(GenericNotFoundMessage);
         }
 
-        // Strict PublicComplaintId query only — never match MongoDB internal ObjectId
+        // 1. DSA Component B: Check Dictionary Cache first O(1) average lookup
+        if (_dictionaryCache.TryGet(normalizedId, out var cachedDto) && cachedDto != null)
+        {
+            return WorkflowResult<PublicComplaintLookupDto>.Ok(cachedDto);
+        }
+
+        // 2. Fallback to MongoDB authoritative source of truth
         var complaint = await _context.Complaints
             .Find(c => c.PublicComplaintId == normalizedId)
             .FirstOrDefaultAsync();
@@ -72,13 +85,14 @@ public class PublicLookupService : IPublicLookupService
             UpdatedAtUtc: complaint.UpdatedAtUtc,
             Timeline: safeTimeline);
 
+        // 3. Populate Dictionary Cache
+        _dictionaryCache.Set(dto);
+
         return WorkflowResult<PublicComplaintLookupDto>.Ok(dto);
     }
 
     private static PublicTimelineEntryDto ToSafePublicTimelineEntry(ComplaintAction action)
     {
-        // Never return Description, Reason, DisputeReason, ReopenReason, ActorName,
-        // InternalNotes, evidence filenames, or arbitrary free text on anonymous lookup.
         var safeSummary = action.ActionType switch
         {
             "Submission" => "Complaint submitted and registered for verification.",
@@ -93,7 +107,7 @@ public class PublicLookupService : IPublicLookupService
             "Resolution Disputed" => "Resolution disputed. Escalated for supervisory review.",
             "Auto-Closed (No Citizen Response)" => "Closed automatically after the 7-day citizen review window elapsed.",
             "Dispute Approved (Reopened for Rework)" => "Supervisory review reopened complaint for department rework.",
-            "Dispute Rejected (Resolution Upheld)" => "Supervisory review upheld the department resolution.",
+            "Dispute Rejected (Resolution Upheld)" => "Supervisory review upheld the department's resolution.",
             "Reopening Requested" => "Reopening request submitted for supervisory review.",
             "Reopening Approved" => "Reopening request approved. Returned to assigned department.",
             "Reopening Rejected" => "Reopening request reviewed and declined.",

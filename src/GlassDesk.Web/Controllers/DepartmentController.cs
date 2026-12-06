@@ -3,6 +3,7 @@ using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -39,7 +40,7 @@ public class DepartmentController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Queue(string? filter)
+    public async Task<IActionResult> Queue(string? filter, string? q, string? priority)
     {
         var departmentId = User.FindFirstValue("DepartmentId");
         var departmentName = User.FindFirstValue("DepartmentName") ?? "Department";
@@ -65,25 +66,30 @@ public class DepartmentController : Controller
 
         var allActiveComplaints = await _context.Complaints
             .Find(allActiveFilter)
-            .SortByDescending(c => c.OfficialPriority)
-            .ThenBy(c => c.CreatedAtUtc)
             .ToListAsync();
 
+        // DSA Component A: Build CustomBinaryHeap Priority Queue from active department complaints
+        var priorityQueue = ComplaintPriorityQueue.FromComplaints(allActiveComplaints);
+        var heapOrderedComplaints = priorityQueue.ToOrderedList();
+        var nextTask = priorityQueue.IsEmpty ? null : priorityQueue.Peek();
+
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var overdueIds = allActiveComplaints
+        var overdueIds = heapOrderedComplaints
             .Where(c => IsComplaintOverdue(c, now))
             .Select(c => c.Id)
             .ToHashSet();
 
+        // DSA Component C: In-Memory Search & Sorting over already loaded authorized collection
+        var searchedComplaints = ComplaintSearchEngine.SearchComplaints(heapOrderedComplaints, q, filter == "overdue" ? null : filter, priority);
         var normalizedFilter = filter?.ToLowerInvariant();
         var filteredComplaints = normalizedFilter switch
         {
-            "verified" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.VerifiedAssigned).ToList(),
-            "transferred" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Transferred).ToList(),
-            "reopened" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Reopened).ToList(),
-            "progress" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.InProgress).ToList(),
-            "overdue" => allActiveComplaints.Where(c => overdueIds.Contains(c.Id)).ToList(),
-            _ => allActiveComplaints
+            "verified" => searchedComplaints.Where(c => c.Status == ComplaintStatus.VerifiedAssigned).ToList(),
+            "transferred" => searchedComplaints.Where(c => c.Status == ComplaintStatus.Transferred).ToList(),
+            "reopened" => searchedComplaints.Where(c => c.Status == ComplaintStatus.Reopened).ToList(),
+            "progress" => searchedComplaints.Where(c => c.Status == ComplaintStatus.InProgress).ToList(),
+            "overdue" => searchedComplaints.Where(c => overdueIds.Contains(c.Id)).ToList(),
+            _ => searchedComplaints
         };
 
         var viewModel = new DepartmentQueueViewModel
@@ -92,12 +98,15 @@ public class DepartmentController : Controller
             DepartmentName = departmentName,
             Complaints = filteredComplaints,
             CurrentFilter = normalizedFilter,
+            SearchQuery = q,
+            PriorityFilter = priority,
             AllActiveCount = allActiveComplaints.Count,
             VerifiedAssignedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.VerifiedAssigned),
             TransferredCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Transferred),
             ReopenedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Reopened),
             InProgressCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.InProgress),
-            OverdueComplaintIds = overdueIds
+            OverdueComplaintIds = overdueIds,
+            NextRecommendedTask = nextTask
         };
 
         return View(viewModel);

@@ -2,6 +2,7 @@
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,15 +18,18 @@ public class VerificationController : Controller
     private readonly GlassDeskDbContext _context;
     private readonly IComplaintWorkflowService _workflowService;
     private readonly IEvidenceService? _evidenceService;
+    private readonly IComplaintSimilarityEngine? _similarityEngine;
 
     public VerificationController(
         GlassDeskDbContext context,
         IComplaintWorkflowService workflowService,
-        IEvidenceService? evidenceService = null)
+        IEvidenceService? evidenceService = null,
+        IComplaintSimilarityEngine? similarityEngine = null)
     {
         _context = context;
         _workflowService = workflowService;
         _evidenceService = evidenceService;
+        _similarityEngine = similarityEngine;
     }
 
     [HttpGet]
@@ -65,6 +69,12 @@ public class VerificationController : Controller
             suggestedDeptId = category?.DefaultDepartmentId ?? string.Empty;
         }
 
+        var duplicateSuggestions = new List<DuplicateSuggestionViewModel>();
+        if (_similarityEngine != null)
+        {
+            duplicateSuggestions = await _similarityEngine.FindSimilarComplaintsAsync(complaint);
+        }
+
         var model = new ReviewComplaintViewModel
         {
             ComplaintId = complaint.Id,
@@ -81,6 +91,7 @@ public class VerificationController : Controller
         };
 
         await PopulateEvidenceViewBagAsync(complaint.Id);
+        ViewBag.DuplicateSuggestions = duplicateSuggestions;
         return View(model);
     }
 
@@ -92,6 +103,11 @@ public class VerificationController : Controller
         {
             model.Departments = await GetDepartmentSelectListAsync();
             await PopulateEvidenceViewBagAsync(model.ComplaintId);
+            var complaintForSuggestions = await FindComplaintSafelyAsync(model.ComplaintId);
+            if (complaintForSuggestions != null && _similarityEngine != null)
+            {
+                ViewBag.DuplicateSuggestions = await _similarityEngine.FindSimilarComplaintsAsync(complaintForSuggestions);
+            }
             return View("Review", model);
         }
 
@@ -109,6 +125,11 @@ public class VerificationController : Controller
             TempData["ErrorMessage"] = result.ErrorMessage;
             model.Departments = await GetDepartmentSelectListAsync();
             await PopulateEvidenceViewBagAsync(model.ComplaintId);
+            var complaintForSuggestions = await FindComplaintSafelyAsync(model.ComplaintId);
+            if (complaintForSuggestions != null && _similarityEngine != null)
+            {
+                ViewBag.DuplicateSuggestions = await _similarityEngine.FindSimilarComplaintsAsync(complaintForSuggestions);
+            }
             return View("Review", model);
         }
 
