@@ -1,0 +1,27 @@
+[project]
+name = "glassdesk-ids"
+version = "0.1.0"
+description = "Glass Desk Introduction to Data Science (IDS) Read-Only Analytics Service"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.32.0,<1.0.0",
+    "pydantic>=2.9.0,<3.0.0",
+    "pydantic-settings>=2.6.0,<3.0.0",
+    "python-dotenv>=1.0.1,<2.0.0",
+    "httpx2>=2.9.0,<3.0.0",
+    "pandas>=2.2.3,<3.0.0",
+    "numpy>=2.1.0,<3.0.0",
+    "pyarrow>=18.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<10.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v"
