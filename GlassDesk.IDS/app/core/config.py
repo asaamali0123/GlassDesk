@@ -25,11 +25,11 @@ class Settings(BaseSettings):
     IDS_PORT: int = Field(default=8001, ge=1, le=65535)
     IDS_LOG_LEVEL: str = "INFO"
 
-    # Inbound service-to-service API key (protected from accidental repr logging)
+    # Inbound service-to-service API key protecting GlassDesk.IDS endpoints
     IDS_API_KEY: str = Field(default="", repr=False)
 
-    # Outbound C# extraction endpoint settings (no direct MongoDB access)
-    CSHARP_API_BASE_URL: str = "https://localhost:7142"
+    # Outbound C# extraction endpoint settings (matching C# launchSettings.json: 7045 / 5278)
+    CSHARP_API_BASE_URL: str = "https://localhost:7045"
     CSHARP_EXTRACT_ENDPOINT: str = "/api/internal/v1/analytics-extract"
     CSHARP_IDS_SERVICE_KEY: str = Field(default="", repr=False)
     CSHARP_REQUEST_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0, le=300.0)
