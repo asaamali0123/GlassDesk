@@ -55,7 +55,7 @@ class CheckpointManager:
             return SyncCheckpoint.model_validate(data)
         except Exception as ex:
             logger.warning(
-                "Failed to read existing checkpoint file %s; treating as None: %s",
+                "Corrupt or invalid extraction checkpoint detected in %s; preserving original file and treating as None: %s",
                 self.checkpoint_file.name,
                 ex,
             )

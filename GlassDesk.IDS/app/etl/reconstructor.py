@@ -59,7 +59,7 @@ class ReconstructedComplaintHistory:
 class EventReconstructor:
     """
     Reconstructs chronological complaint lifecycle histories, department dwell times,
-    multi-hop transfer chains, and SLA cycle outcomes from extracted operational data.
+    multi-hop transfer chains (including post-reopen transfers), and SLA cycle outcomes.
     Never fabricates missing events or timestamps.
     """
 
@@ -75,13 +75,13 @@ class EventReconstructor:
 
         raw_events = complaint.events or []
 
-        # 1. C2: Chronology validation BEFORE any sorting or normalization
+        # 1. Chronology validation BEFORE any sorting or normalization
         EventReconstructor._validate_source_chronology(complaint, raw_events, history)
 
         # Safe chronological sort for subsequent deterministic traversal
         events = sorted(raw_events, key=lambda e: e.timestamp_utc)
 
-        # 2. Intake & Verification Delay (assigned_at_utc - created_at_utc)
+        # 2. Intake & Verification Delay
         if complaint.assigned_at_utc and complaint.created_at_utc:
             diff_sec = (complaint.assigned_at_utc - complaint.created_at_utc).total_seconds()
             diff_hours = diff_sec / 3600.0
@@ -94,7 +94,7 @@ class EventReconstructor:
                     f"created_at_utc ({complaint.created_at_utc.isoformat()})."
                 )
 
-        # 3. Initial Acknowledgment Delay (first acknowledgment - assigned_at_utc)
+        # 3. Initial Acknowledgment Delay
         first_ack_event = next(
             (e for e in events if e.action_type == "Department Acknowledgment"),
             None,
@@ -136,7 +136,7 @@ class EventReconstructor:
                     f"is earlier than assigned_at_utc ({complaint.assigned_at_utc.isoformat()})."
                 )
 
-        # 5. C1 & Mandatory #1/#2: Department Transfer Routing, Dwell Times, and Reopen Splitting
+        # 5. Department Transfer Routing, Dwell Times, and Reopen Splitting
         EventReconstructor._reconstruct_department_stays(complaint, events, history)
 
         # 6. Reopen & Dispute Counts from Timeline Events
@@ -166,23 +166,18 @@ class EventReconstructor:
             history.validation_warnings.append("Complaint contains zero lifecycle events.")
             return
 
-        # Check non-decreasing event timestamps directly on raw source order
         for i in range(1, len(raw_events)):
             prev_ev = raw_events[i - 1]
             curr_ev = raw_events[i]
             if curr_ev.timestamp_utc < prev_ev.timestamp_utc:
                 history.is_valid_chronology = False
                 history.validation_warnings.append(
-                    f"Out-of-order source events detected: event {i-1} ('{prev_ev.action_type}' at {prev_ev.timestamp_utc.isoformat()}) "
-                    f"is later than event {i} ('{curr_ev.action_type}' at {curr_ev.timestamp_utc.isoformat()})."
+                    f"Out-of-order source events detected: event {i-1} ('{prev_ev.action_type}') "
+                    f"is later than event {i} ('{curr_ev.action_type}')."
                 )
 
-        # First event timestamp should match created_at_utc within tolerance
         if abs((raw_events[0].timestamp_utc - complaint.created_at_utc).total_seconds()) > 2.0:
-            history.validation_warnings.append(
-                f"Initial event timestamp ({raw_events[0].timestamp_utc.isoformat()}) does not match "
-                f"created_at_utc ({complaint.created_at_utc.isoformat()})."
-            )
+            history.validation_warnings.append("Initial event timestamp does not match created_at_utc.")
 
     @staticmethod
     def _reconstruct_department_stays(
@@ -193,16 +188,14 @@ class EventReconstructor:
         stays: list[DepartmentStay] = []
         hops: list[str] = []
 
-        # C1: Identify originating department accurately from Cycle 0 SLA or first transfer
         initial_dept_id, initial_dept_name = EventReconstructor._resolve_originating_department(
             complaint, events
         )
 
         current_stay: DepartmentStay | None = None
-        is_reopened_awaiting_ack = False
+        is_awaiting_reack = False
 
         for ev in events:
-            # 1. Verification & Routing starts initial department stay
             if ev.action_type == "Verification & Routing":
                 current_stay = DepartmentStay(
                     department_id=initial_dept_id,
@@ -212,28 +205,26 @@ class EventReconstructor:
                 if initial_dept_name:
                     hops.append(initial_dept_name)
 
-            # 2. Acknowledgment stamps acknowledged_at_utc (or starts post-reopen stay)
             elif ev.action_type == "Department Acknowledgment":
-                if is_reopened_awaiting_ack:
-                    # Mandatory #2: Post-reopen stay starts at department re-acknowledgment
+                if is_awaiting_reack:
                     current_stay = DepartmentStay(
                         department_id=complaint.assigned_department_id,
                         department_name=complaint.assigned_department_name,
                         entered_at_utc=ev.timestamp_utc,
                         acknowledged_at_utc=ev.timestamp_utc,
                     )
-                    is_reopened_awaiting_ack = False
+                    if complaint.assigned_department_name and (not hops or hops[-1] != complaint.assigned_department_name):
+                        hops.append(complaint.assigned_department_name)
+                    is_awaiting_reack = False
                 elif current_stay:
                     current_stay.acknowledged_at_utc = ev.timestamp_utc
 
-            # 3. Mandatory #1: Transfer closes source department stay at transfer event
             elif ev.action_type == "Department Transfer":
                 if current_stay:
                     current_stay.exited_at_utc = ev.timestamp_utc
                     current_stay.was_transferred = True
                     dwell_sec = (ev.timestamp_utc - current_stay.entered_at_utc).total_seconds()
-                    dwell = dwell_sec / 3600.0
-                    current_stay.dwell_duration_hours = round(dwell, 2) if dwell >= 0 else None
+                    current_stay.dwell_duration_hours = round(dwell_sec / 3600.0, 2) if dwell_sec >= 0 else None
                     stays.append(current_stay)
 
                 dest_id = ev.to_department_id or complaint.assigned_department_id
@@ -247,22 +238,18 @@ class EventReconstructor:
                 if dest_name and (not hops or hops[-1] != dest_name):
                     hops.append(dest_name)
 
-            # 4. Mandatory #2: Resolution closes stay; citizen review window is excluded from dwell time
             elif ev.action_type == "Resolution Submitted":
                 if current_stay:
                     current_stay.exited_at_utc = ev.timestamp_utc
                     current_stay.was_resolved = True
                     dwell_sec = (ev.timestamp_utc - current_stay.entered_at_utc).total_seconds()
-                    dwell = dwell_sec / 3600.0
-                    current_stay.dwell_duration_hours = round(dwell, 2) if dwell >= 0 else None
+                    current_stay.dwell_duration_hours = round(dwell_sec / 3600.0, 2) if dwell_sec >= 0 else None
                     stays.append(current_stay)
                     current_stay = None
 
-            # 5. Mandatory #2: Reopening approval flags supervisor rework; waiting for re-ack
             elif ev.action_type in ("Reopening Approved", "Dispute Approved (Reopened for Rework)"):
-                is_reopened_awaiting_ack = True
+                is_awaiting_reack = True
 
-        # Append any unclosed active stay (e.g., in-flight active case)
         if current_stay and current_stay not in stays:
             stays.append(current_stay)
 
@@ -274,21 +261,12 @@ class EventReconstructor:
         complaint: AnonymizedComplaintExtract,
         events: list[AnonymizedLifecycleEvent],
     ) -> tuple[str | None, str | None]:
-        """
-        C1: Resolve initial department using Cycle 0 SLA period or first transfer event
-        from-department, avoiding override by final assigned department.
-        """
-        # A. Inspect Cycle 0 SLA period
         for p in complaint.sla_periods or []:
             if p.cycle_number == 0 and p.department_name:
                 return p.department_id, p.department_name
-
-        # B. Inspect first transfer event
         for ev in events:
             if ev.action_type == "Department Transfer" and ev.from_department_name:
                 return ev.from_department_id, ev.from_department_name
-
-        # C. Fallback: complaint level if no transfers ever occurred
         return complaint.assigned_department_id, complaint.assigned_department_name
 
     @staticmethod
