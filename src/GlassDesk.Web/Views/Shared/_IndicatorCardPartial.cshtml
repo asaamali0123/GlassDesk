@@ -1,0 +1,27 @@
+@model GlassDesk.Web.Models.Dtos.IdsIndicatorMetricDto
+
+<div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem 1.15rem; border-left: 3px solid @(Model.IsSufficient ? "var(--brand-primary)" : "#f59e0b");">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+        <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">
+            @Model.Label
+        </div>
+        <span class="role-badge" style="font-size: 0.7rem; white-space: nowrap;">
+            @Model.WeightPct%
+        </span>
+    </div>
+
+    <div style="font-size: 1.55rem; font-weight: 700; margin-top: 0.45rem; color: @(Model.IsSufficient ? "var(--text-primary)" : "#fbbf24");">
+        @Model.DisplayValue
+    </div>
+
+    <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem;">
+        @if (Model.Numerator.HasValue && Model.Unit == "%")
+        {
+            <span>@Model.Numerator.Value.ToString("0") / @Model.Denominator (min n=@Model.MinSampleThreshold)</span>
+        }
+        else
+        {
+            <span>Sample n=@Model.SampleCount (denom=@Model.Denominator, min=@Model.MinSampleThreshold)</span>
+        }
+    </div>
+</div>

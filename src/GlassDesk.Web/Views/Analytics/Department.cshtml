@@ -1,0 +1,100 @@
+@model GlassDesk.Web.Models.ViewModels.AnalyticsDashboardViewModel
+@{
+    ViewData["Title"] = $"{Model.UserDepartmentName} - Department Analytics";
+    var r = Model.Report;
+    var fromStr = Model.FromDate?.ToString("yyyy-MM-dd");
+    var toStr = Model.ToDate?.ToString("yyyy-MM-dd");
+    var dept = r?.Departments.FirstOrDefault();
+}
+
+<div style="margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
+                Department Analytics &bull; @Model.UserDepartmentName
+            </span>
+            <h2>Operational Performance Dashboard</h2>
+            <p style="margin-bottom: 0;">Assigned workload, pending/in-progress cases, acknowledgment and resolution targets, and performance indicators.</p>
+        </div>
+
+        @if (r != null)
+        {
+            <a asp-action="PrintReport" asp-route-fromDate="@fromStr" asp-route-toDate="@toStr" asp-route-departmentId="@Model.SelectedDepartmentId" target="_blank" class="btn btn-secondary">
+                🖨 Print / PDF Report
+            </a>
+        }
+    </div>
+
+    <!-- Filter Toolbar -->
+    <div class="card" style="margin-bottom: 1.5rem; padding: 1.15rem 1.25rem;">
+        <form asp-action="Department" method="get" style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+            <div>
+                <label class="form-label" for="fromDate">From Date (UTC)</label>
+                <input id="fromDate" type="date" name="fromDate" value="@fromStr" class="form-control" />
+            </div>
+
+            <div>
+                <label class="form-label" for="toDate">To Date (UTC)</label>
+                <input id="toDate" type="date" name="toDate" value="@toStr" class="form-control" />
+            </div>
+
+            <div style="display: flex; gap: 0.5rem;">
+                <button type="submit" class="btn btn-primary">Apply Filters</button>
+                <a asp-action="Department" class="btn btn-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    @if (Model.IsServiceOffline)
+    {
+        <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1.25rem; text-align: center;">
+            <h3 style="color: #fbbf24; margin-bottom: 0.5rem;">Analytics Service Offline</h3>
+            <p style="color: var(--text-secondary); max-width: 550px; margin: 0 auto;">
+                The Python FastAPI IDS analytics service is not responding at port 8001. Ensure Python uvicorn is running.
+            </p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="card" style="border-left: 4px solid #ef4444;">
+            <strong style="color: #f87171;">Analytics Error:</strong>
+            <span style="margin-left: 0.35rem;">@Model.ErrorMessage</span>
+        </div>
+    }
+    else if (r != null && dept != null)
+    {
+        <!-- Workload KPI Cards -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+            <div class="card" style="padding: 1rem;">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Total Assigned Cases</div>
+                <div style="font-size: 1.75rem; font-weight: 700;">@dept.TotalComplaints</div>
+            </div>
+            <div class="card" style="padding: 1rem; border-left: 3px solid var(--status-assigned-text);">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Active Assigned</div>
+                <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-assigned-text);">@dept.ActiveAssignedCount</div>
+            </div>
+            <div class="card" style="padding: 1rem; border-left: 3px solid var(--status-resolved-text);">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Confirmed / Upheld</div>
+                <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-resolved-text);">@dept.ConfirmedOrUpheldCount</div>
+            </div>
+        </div>
+
+        <!-- 7 Indicators Grid -->
+        <div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem;">
+            <div class="card-header">
+                <h3 style="margin-bottom: 0.2rem;">Department Performance Indicators</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">Normalized scores and operational metrics for @dept.DepartmentName.</p>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
+                <partial name="_IndicatorCardPartial" model="dept.Indicators.ResolutionRate" />
+                <partial name="_IndicatorCardPartial" model="dept.Indicators.OnTimeResolutionRate" />
+                <partial name="_IndicatorCardPartial" model="dept.Indicators.ResolutionTime" />
+                <partial name="_IndicatorCardPartial" model="dept.Indicators.OverduePercentage" />
+                <partial name="_IndicatorCardPartial" model="dept.Indicators.ReopeningRate" />
+                <partial name="_IndicatorCardPartial" model="dept.Indicators.CitizenSatisfaction" />
+                <partial name="_IndicatorCardPartial" model="dept.Indicators.WorkloadManagement" />
+            </div>
+        </div>
+    }
+</div>

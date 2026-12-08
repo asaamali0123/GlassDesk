@@ -21,7 +21,7 @@
     <!-- Contextual Action Buttons -->
     <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 2.5rem;">
         <a asp-controller="Home" asp-action="Track" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
-            🔍 Track Public Ticket ID
+            🔍 Track Complaint by Public ID
         </a>
 
         @if (User.Identity?.IsAuthenticated == true)
@@ -46,17 +46,17 @@
                 <a asp-controller="Department" asp-action="Queue" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
                     Open Department Tasks &rarr;
                 </a>
-                <a asp-controller="Reports" asp-action="Index" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
-                    Department Reports
+                <a asp-controller="Analytics" asp-action="Department" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
+                    Department Analytics &rarr;
                 </a>
             }
             @if (User.IsInRole("Supervisor"))
             {
                 <a asp-controller="Supervisor" asp-action="Reviews" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    Disputes, Reopenings &amp; Overdue &rarr;
+                    Review Disputes &amp; Overdue &rarr;
                 </a>
-                <a asp-controller="Reports" asp-action="Index" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
-                    Operational Reports
+                <a asp-controller="Analytics" asp-action="Index" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
+                    Oversight Analytics &rarr;
                 </a>
             }
             @if (User.IsInRole("Administrator"))
@@ -64,11 +64,8 @@
                 <a asp-controller="Admin" asp-action="Staff" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
                     Manage Staff Accounts &rarr;
                 </a>
-                <a asp-controller="Admin" asp-action="SlaSettings" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
-                    SLA Settings
-                </a>
-                <a asp-controller="Reports" asp-action="Index" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
-                    Operational Reports
+                <a asp-controller="Analytics" asp-action="Index" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
+                    Administrator Analytics &rarr;
                 </a>
             }
         }
@@ -93,13 +90,13 @@
 </div>
 
 <!-- Privacy-Safe Public Accountability Aggregate Metrics -->
-<div class="card" style="margin-top: 1.5rem;">
+<div class="card" style="margin-top: 1.5rem; margin-bottom: 2rem;">
     <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
         <h3 style="margin-bottom: 0; font-size: 1.1rem;">Public Civic Accountability Snapshot</h3>
         <span style="font-size: 0.78rem; color: var(--text-muted);">Aggregate statistics only — individual citizen feedback comments remain strictly private</span>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
         <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
             <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Total Complaints Logged</div>
             <div style="font-size: 1.6rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">@Model.TotalComplaints</div>
@@ -125,6 +122,26 @@
             </div>
         </div>
     </div>
+
+    @if (Model.IsAnalyticsOnline && Model.PublicIndicators != null)
+    {
+        <h4 style="margin-bottom: 0.75rem; font-size: 0.95rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">Public Performance Indicators (Python IDS)</h4>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.ResolutionRate" />
+            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.OnTimeResolutionRate" />
+            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.ResolutionTime" />
+            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.OverduePercentage" />
+            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.ReopeningRate" />
+            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.CitizenSatisfaction" />
+            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.WorkloadManagement" />
+        </div>
+    }
+    else
+    {
+        <div style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 0.5rem;">
+            Analytics Service Offline: Advanced performance indicators are currently unavailable.
+        </div>
+    }
 </div>
 
 <!-- Architecture & Workflow Pillars Grid -->

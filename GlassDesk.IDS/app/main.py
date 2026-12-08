@@ -3,6 +3,7 @@ import logging
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.api.v1.analytics import router as analytics_router
 from app.api.v1.health import HealthStatusResponse, get_health, router as health_router
 from app.core.config import Settings, get_settings
 
@@ -36,7 +37,9 @@ def create_app() -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    # Mount v1 routers
     app.include_router(health_router, prefix="/api/v1")
+    app.include_router(analytics_router, prefix="/api/v1")
 
     @app.get("/health", response_model=HealthStatusResponse, tags=["Health"])
     def root_health(current_settings: Settings = Depends(get_settings)) -> HealthStatusResponse:
@@ -49,6 +52,7 @@ def create_app() -> FastAPI:
                 "service": settings.IDS_APP_NAME,
                 "version": settings.IDS_APP_VERSION,
                 "health": "/api/v1/health",
+                "analytics": "/api/v1/analytics/report",
             }
         )
 

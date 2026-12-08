@@ -1,154 +1,279 @@
-﻿@model GlassDesk.Web.Models.ViewModels.HomeDashboardViewModel
-@using System.Security.Claims
+﻿@model GlassDesk.Web.Models.ViewModels.OperationalReportPageViewModel
 @{
-    ViewData["Title"] = "Home - Civic Accountability Portal";
+    ViewData["Title"] = "Operational Reports";
+    string? fromIso = Model.FromDate?.ToString("yyyy-MM-dd");
+    string? toIso = Model.ToDate?.ToString("yyyy-MM-dd");
 }
 
-<!-- Hero Section -->
-<div style="text-align: center; padding: 3rem 1rem 2rem; max-width: 900px; margin: 0 auto;">
-    <div class="brand-mark" style="margin: 0 auto 1.25rem; width: 56px; height: 56px; font-size: 1.75rem; border-radius: var(--radius-md);">
-        GD
-    </div>
+<div style="margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
+                @(Model.CanFilterAllDepartments ? "Cross-Department Oversight" : "Department-Scoped Reporting")
+            </span>
+            <h2 style="margin-bottom: 0.25rem;">Operational Reports</h2>
+            <p style="margin-bottom: 0; color: var(--text-secondary);">
+                Privacy-safe aggregate complaint workload, status, priority, and SLA summaries. Individual citizen details remain excluded.
+            </p>
+        </div>
 
-    <h1 style="font-size: 2.75rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 0.75rem;">
-        Every Concern. <span style="background: linear-gradient(135deg, #3b82f6, #06b6d4); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Clear Progress.</span>
-    </h1>
-
-    <p style="font-size: 1.2rem; color: var(--text-secondary); max-width: 650px; margin: 0 auto 2rem;">
-        A transparent, accountable citizen complaint-management platform. Report civic concerns, receive an opaque public tracking ID, and follow verifiable progress.
-    </p>
-
-    <!-- Contextual Action Buttons -->
-    <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 2.5rem;">
-        <a asp-controller="Home" asp-action="Track" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
-            🔍 Track Complaint by Public ID
-        </a>
-
-        @if (User.Identity?.IsAuthenticated == true)
+        @if (Model.Report != null)
         {
-            @if (User.IsInRole("Citizen"))
-            {
-                <a asp-controller="Citizen" asp-action="Submit" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    + File New Complaint
+            <div>
+                <a asp-controller="Reports"
+                   asp-action="ExportCsv"
+                   asp-route-fromDate="@fromIso"
+                   asp-route-toDate="@toIso"
+                   asp-route-departmentId="@Model.SelectedDepartmentId"
+                   class="btn btn-primary">
+                    Download Safe CSV
                 </a>
-                <a asp-controller="Citizen" asp-action="MyComplaints" class="btn btn-secondary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    View My Complaints &rarr;
-                </a>
-            }
-            @if (User.IsInRole("VerificationOfficer"))
-            {
-                <a asp-controller="Verification" asp-action="Queue" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    Open Verification Queue &rarr;
-                </a>
-            }
-            @if (User.IsInRole("DepartmentOfficer"))
-            {
-                <a asp-controller="Department" asp-action="Queue" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    Open Department Tasks &rarr;
-                </a>
-            }
-            @if (User.IsInRole("Supervisor"))
-            {
-                <a asp-controller="Supervisor" asp-action="Reviews" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    Review Disputes &amp; Reopenings &rarr;
-                </a>
-            }
-            @if (User.IsInRole("Administrator"))
-            {
-                <a asp-controller="Admin" asp-action="Staff" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    Manage Staff Accounts &rarr;
-                </a>
-                <a asp-controller="Reports" asp-action="Index" class="btn btn-secondary" style="padding: 0.8rem 1.5rem; font-size: 1rem;">
-                    Operational Reports
-                </a>
-            }
-        }
-        else
-        {
-            <a asp-controller="Account" asp-action="Register" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                Register Citizen Account
-            </a>
-            <a asp-controller="Account" asp-action="Login" class="btn btn-secondary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                Sign In to Portal &rarr;
-            </a>
+            </div>
         }
     </div>
 
-    <!-- Academic Disclaimer Banner -->
-    <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); text-align: left; padding: 0.85rem 1.25rem; font-size: 0.85rem; max-width: 760px; margin: 0 auto;">
-        <strong style="color: #fbbf24;">⚠️ Academic System Notice:</strong>
-        <span style="color: var(--text-secondary); margin-left: 0.35rem;">
-            Glass Desk is a university software prototype and does not represent an operating government department. Do not submit real life-safety emergencies.
-        </span>
-    </div>
-</div>
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <form asp-controller="Reports" asp-action="Index" method="get"
+              style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; align-items: end;">
+            <div>
+                <label for="fromDate" style="display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.35rem;">
+                    From Date (UTC)
+                </label>
+                <input type="date"
+                       id="fromDate"
+                       name="fromDate"
+                       value="@fromIso"
+                       style="width: 100%; padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.3); background-color: var(--bg-surface-elevated); color: var(--text-primary);" />
+            </div>
 
-<!-- Privacy-Safe Public Accountability Aggregate Metrics -->
-<div class="card" style="margin-top: 1.5rem;">
-    <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
-        <h3 style="margin-bottom: 0; font-size: 1.1rem;">Public Civic Accountability Snapshot</h3>
-        <span style="font-size: 0.78rem; color: var(--text-muted);">Aggregate statistics only — individual citizen feedback comments remain strictly private</span>
+            <div>
+                <label for="toDate" style="display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.35rem;">
+                    To Date (UTC)
+                </label>
+                <input type="date"
+                       id="toDate"
+                       name="toDate"
+                       value="@toIso"
+                       style="width: 100%; padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.3); background-color: var(--bg-surface-elevated); color: var(--text-primary);" />
+            </div>
+
+            @if (Model.CanFilterAllDepartments)
+            {
+                <div>
+                    <label for="departmentId" style="display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.35rem;">
+                        Department Scope
+                    </label>
+                    <select id="departmentId"
+                            name="departmentId"
+                            style="width: 100%; padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.3); background-color: var(--bg-surface-elevated); color: var(--text-primary);">
+                        <option value="">All Municipal Departments</option>
+                        @foreach (var opt in Model.DepartmentOptions)
+                        {
+                            if (opt.Value == Model.SelectedDepartmentId)
+                            {
+                                <option value="@opt.Value" selected="selected">@opt.Text</option>
+                            }
+                            else
+                            {
+                                <option value="@opt.Value">@opt.Text</option>
+                            }
+                        }
+                    </select>
+                </div>
+            }
+
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <button type="submit" class="btn btn-primary">Apply Filters</button>
+                <a asp-controller="Reports" asp-action="Index" class="btn btn-secondary">Clear</a>
+            </div>
+        </form>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
-        <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
-            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Total Complaints Logged</div>
-            <div style="font-size: 1.6rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">@Model.TotalComplaints</div>
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="card" style="border-left: 4px solid #ef4444; margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
+            <span style="color: #f87171; font-weight: 600;">✕ Report Error:</span>
+            <span style="color: var(--text-primary); margin-left: 0.5rem;">@Model.ErrorMessage</span>
         </div>
-        <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
-            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Closed / Resolved Cases</div>
-            <div style="font-size: 1.6rem; font-weight: 700; color: var(--status-resolved-text); margin-top: 0.2rem;">@Model.ResolvedComplaints</div>
-        </div>
-        <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
-            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Average Satisfaction Rating</div>
-            <div style="font-size: 1.6rem; font-weight: 700; color: var(--brand-primary); margin-top: 0.2rem;">
-                @(Model.TotalFeedbackResponses > 0 ? $"{Model.AverageRating:F1} / 5 ★" : "N/A")
+    }
+
+    @if (Model.Report != null)
+    {
+        var r = Model.Report;
+        string ackRate = r.AckSlaMeasuredCount > 0
+            ? (Math.Round((double)r.AckSlaMetCount * 100.0 / r.AckSlaMeasuredCount, 1).ToString("F1") + "%")
+            : "N/A";
+        string resRate = r.ResolutionSlaMeasuredCount > 0
+            ? (Math.Round((double)r.ResolutionSlaMetCount * 100.0 / r.ResolutionSlaMeasuredCount, 1).ToString("F1") + "%")
+            : "N/A";
+
+        <div class="card" style="margin-bottom: 1.5rem; padding: 0.9rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <span style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Active Scope:</span>
+                <strong style="margin-left: 0.4rem; color: var(--text-primary);">@r.ScopeLabel</strong>
+            </div>
+            <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                Period:
+                @(r.FromDateUtc?.ToString("yyyy-MM-dd") ?? "Beginning")
+                &rarr;
+                @(r.ToDateUtc?.ToString("yyyy-MM-dd") ?? "Present (UTC)")
             </div>
         </div>
-        <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem;">
-            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Satisfaction Responses</div>
-            <div style="font-size: 1.6rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">
-                @Model.TotalFeedbackResponses
-                @if (Model.TotalFeedbackResponses > 0)
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+            <div class="card" style="padding: 1rem 1.25rem;">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Total Complaints</div>
+                <div style="font-size: 1.7rem; font-weight: 700; margin-top: 0.2rem;">@r.TotalComplaints</div>
+            </div>
+            <div class="card" style="padding: 1rem 1.25rem;">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Active Open</div>
+                <div style="font-size: 1.7rem; font-weight: 700; color: var(--brand-primary); margin-top: 0.2rem;">@r.ActiveOpenCount</div>
+            </div>
+            <div class="card" style="padding: 1rem 1.25rem;">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Awaiting Review</div>
+                <div style="font-size: 1.7rem; font-weight: 700; margin-top: 0.2rem;">@r.AwaitingCitizenReviewCount</div>
+            </div>
+            <div class="card" style="padding: 1rem 1.25rem;">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Disputed</div>
+                <div style="font-size: 1.7rem; font-weight: 700; margin-top: 0.2rem;">@r.DisputedCount</div>
+            </div>
+            <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-resolved-text);">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Resolved (Confirmed/Upheld)</div>
+                <div style="font-size: 1.7rem; font-weight: 700; color: var(--status-resolved-text); margin-top: 0.2rem;">@r.ResolvedConfirmedOrUpheldCount</div>
+            </div>
+            <div class="card" style="padding: 1rem 1.25rem;">
+                <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Closed (No Response)</div>
+                <div style="font-size: 1.7rem; font-weight: 700; margin-top: 0.2rem;">@r.ClosedNoCitizenResponseCount</div>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+            <div class="card" style="padding: 1.1rem 1.25rem;">
+                <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Acknowledgment SLA Compliance</div>
+                <div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 0.4rem;">
+                    <span style="font-size: 1.5rem; font-weight: 700; color: var(--brand-primary);">@ackRate</span>
+                    <span style="font-size: 0.85rem; color: var(--text-secondary);">@r.AckSlaMetCount / @r.AckSlaMeasuredCount met</span>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">
+                    Currently Ack Overdue: <strong style="color: var(--text-primary);">@r.AckOverdueCount</strong>
+                </div>
+            </div>
+
+            <div class="card" style="padding: 1.1rem 1.25rem;">
+                <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Resolution SLA Compliance</div>
+                <div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 0.4rem;">
+                    <span style="font-size: 1.5rem; font-weight: 700; color: var(--status-resolved-text);">@resRate</span>
+                    <span style="font-size: 0.85rem; color: var(--text-secondary);">@r.ResolutionSlaMetCount / @r.ResolutionSlaMeasuredCount met</span>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">
+                    Currently Resolution Overdue: <strong style="color: var(--text-primary);">@r.ResolutionOverdueCount</strong>
+                </div>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+            <div class="card" style="padding: 0; overflow-x: auto;">
+                <div style="padding: 1rem 1.25rem; border-bottom: 1px solid rgba(148, 163, 184, 0.15);">
+                    <h3 style="margin: 0; font-size: 1rem;">Counts by Status</h3>
+                </div>
+                @if (r.CountsByStatus.Count == 0)
                 {
-                    <span style="font-size: 0.8rem; color: var(--status-resolved-text); font-weight: 600;">(@Model.PositivePercentage% 4★+)</span>
+                    <p style="padding: 1rem 1.25rem; margin: 0; color: var(--text-muted);">No complaints matched the selected filter.</p>
+                }
+                else
+                {
+                    <table class="data-table" style="margin-top: 0;">
+                        <thead>
+                            <tr>
+                                <th>Status</th>
+                                <th style="text-align: right;">Count</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in r.CountsByStatus)
+                            {
+                                <tr>
+                                    <td>@row.Label</td>
+                                    <td style="text-align: right; font-weight: 600;">@row.Count</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
                 }
             </div>
+
+            <div class="card" style="padding: 0; overflow-x: auto;">
+                <div style="padding: 1rem 1.25rem; border-bottom: 1px solid rgba(148, 163, 184, 0.15);">
+                    <h3 style="margin: 0; font-size: 1rem;">Counts by Priority</h3>
+                </div>
+                <table class="data-table" style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Priority</th>
+                            <th style="text-align: right;">Count</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in r.CountsByPriority)
+                        {
+                            <tr>
+                                <td>@row.Label</td>
+                                <td style="text-align: right; font-weight: 600;">@row.Count</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
-    </div>
-</div>
 
-<!-- Architecture & Workflow Pillars Grid -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; margin-top: 2rem;">
-    <div class="card">
-        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">📋</div>
-        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Report &amp; Track</h3>
-        <p style="font-size: 0.9rem; margin-bottom: 0;">
-            Citizens file issues under predefined municipal categories with approximate locality, instantly receiving a unique public reference ID.
-        </p>
-    </div>
-
-    <div class="card">
-        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">🛡️</div>
-        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Verified Triage</h3>
-        <p style="font-size: 0.9rem; margin-bottom: 0;">
-            Dedicated Verification Officers evaluate reports, set official priority (Critical to Low) with mandatory justification, and route work.
-        </p>
-    </div>
-
-    <div class="card">
-        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">⏱️</div>
-        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Audit Timeline</h3>
-        <p style="font-size: 0.9rem; margin-bottom: 0;">
-            Every status transition is immutably appended to a chronological timeline recording actor identities, roles, and timestamps.
-        </p>
-    </div>
-
-    <div class="card">
-        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">🔒</div>
-        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Privacy &amp; Isolation</h3>
-        <p style="font-size: 0.9rem; margin-bottom: 0;">
-            Server-side role isolation ensures citizens view only their own records, while public transparency preserves personal anonymity.
-        </p>
-    </div>
+        <div class="card" style="padding: 0; overflow-x: auto;">
+            <div style="padding: 1rem 1.25rem; border-bottom: 1px solid rgba(148, 163, 184, 0.15);">
+                <h3 style="margin: 0; font-size: 1rem;">Department Breakdown</h3>
+            </div>
+            @if (r.CountsByDepartment.Count == 0)
+            {
+                <p style="padding: 1rem 1.25rem; margin: 0; color: var(--text-muted);">No department records found.</p>
+            }
+            else
+            {
+                <table class="data-table" style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Department</th>
+                            <th style="text-align: right;">Total Assigned</th>
+                            <th style="text-align: right;">Active Open</th>
+                            <th style="text-align: right;">Resolved (Confirmed/Upheld)</th>
+                            <th style="text-align: right;">Closed (No Response)</th>
+                            <th style="text-align: right;">Overdue</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in r.CountsByDepartment)
+                        {
+                            <tr>
+                                <td>
+                                    <span style="font-weight: 600;">@d.DepartmentName</span>
+                                    <span class="role-badge" style="margin-left: 0.4rem;">@d.DepartmentCode</span>
+                                </td>
+                                <td style="text-align: right; font-weight: 600;">@d.TotalAssigned</td>
+                                <td style="text-align: right;">@d.ActiveOpen</td>
+                                <td style="text-align: right;">@d.ResolvedConfirmedOrUpheld</td>
+                                <td style="text-align: right;">@d.ClosedNoResponse</td>
+                                <td style="text-align: right;">
+                                    @if (d.OverdueCount > 0)
+                                    {
+                                        <span class="badge badge-critical">@d.OverdueCount</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge badge-resolved">0</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
 </div>

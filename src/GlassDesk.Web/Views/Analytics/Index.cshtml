@@ -1,0 +1,521 @@
+@model GlassDesk.Web.Models.ViewModels.AnalyticsDashboardViewModel
+@{
+    ViewData["Title"] = Model.IsAdmin ? "Administrator Analytics & Performance" : "Supervisor Operational Oversight";
+    var r = Model.Report;
+    var fromStr = Model.FromDate?.ToString("yyyy-MM-dd");
+    var toStr = Model.ToDate?.ToString("yyyy-MM-dd");
+}
+
+<div style="margin-bottom: 2rem;">
+    <!-- Header & Exports -->
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
+                @(Model.IsAdmin ? "Administrator Analytics Desk" : "Supervisor Operations Review")
+            </span>
+            <h2>Cross-Department Performance &amp; IDS Analytics</h2>
+            <p style="margin-bottom: 0;">Multi-department evaluation across the 7 approved IDS performance indicators, monthly/quarterly trends, and SLA compliance.</p>
+        </div>
+
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            @if (r != null)
+            {
+                <a asp-action="ExportCsv"
+                   asp-route-dataset="@Model.Dataset"
+                   asp-route-fromDate="@fromStr"
+                   asp-route-toDate="@toStr"
+                   asp-route-departmentId="@Model.SelectedDepartmentId"
+                   class="btn btn-primary">
+                    Download Analytics CSV
+                </a>
+                <a asp-action="PrintReport"
+                   asp-route-dataset="@Model.Dataset"
+                   asp-route-fromDate="@fromStr"
+                   asp-route-toDate="@toStr"
+                   asp-route-departmentId="@Model.SelectedDepartmentId"
+                   class="btn btn-secondary">
+                    Print / PDF Report
+                </a>
+            }
+        </div>
+    </div>
+
+    <!-- Filter & Dataset Provenance Toolbar -->
+    <div class="card" style="margin-bottom: 1.5rem; padding: 1.15rem 1.25rem;">
+        <form asp-action="Index" method="get" style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+            @if (Model.CanSelectDataset)
+            {
+                <div>
+                    <label class="form-label" for="dataset">Dataset Provenance</label>
+                    <select id="dataset" name="dataset" class="form-select">
+                        <option value="real" selected="@(Model.Dataset == "real")">Real Operational Data</option>
+                        <option value="synthetic" selected="@(Model.Dataset == "synthetic")">Synthetic Benchmark (is_synthetic=true)</option>
+                    </select>
+                </div>
+            }
+
+            <div>
+                <label class="form-label" for="fromDate">From Date (UTC)</label>
+                <input id="fromDate" type="date" name="fromDate" value="@fromStr" class="form-control" />
+            </div>
+
+            <div>
+                <label class="form-label" for="toDate">To Date (UTC)</label>
+                <input id="toDate" type="date" name="toDate" value="@toStr" class="form-control" />
+            </div>
+
+            <div style="min-width: 240px;">
+                <label class="form-label" for="departmentId">Department Filter</label>
+                <select id="departmentId" name="departmentId" asp-items="Model.DepartmentOptions" class="form-select">
+                    <option value="">All 5 Municipal Departments</option>
+                </select>
+            </div>
+
+            <div style="display: flex; gap: 0.5rem;">
+                <button type="submit" class="btn btn-primary">Apply Filters</button>
+                <a asp-action="Index" class="btn btn-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    @if (Model.IsServiceOffline)
+    {
+        <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1.25rem; text-align: center;">
+            <h3 style="color: #fbbf24; margin-bottom: 0.5rem;">Analytics Service Offline</h3>
+            <p style="color: var(--text-secondary); max-width: 550px; margin: 0 auto;">
+                The Python FastAPI IDS analytics service is not responding at port 8001. Ensure Python uvicorn is running, or verify service credentials.
+            </p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="card" style="border-left: 4px solid #ef4444;">
+            <strong style="color: #f87171;">Analytics Error:</strong>
+            <span style="margin-left: 0.35rem;">@Model.ErrorMessage</span>
+        </div>
+    }
+    else if (r != null)
+    {
+        if (r.IsSynthetic)
+        {
+            <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.1); margin-bottom: 1rem; padding: 0.85rem 1.25rem;">
+                <strong style="color: #fbbf24;">SYNTHETIC BENCHMARK MODE (is_synthetic=true):</strong>
+                <span style="margin-left: 0.4rem; color: var(--text-secondary);">
+                    Displaying artificial seeded dataset for IDS testing and verification. Never mix with or cite as real operational performance.
+                </span>
+            </div>
+        }
+
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; font-size: 0.82rem; color: var(--text-muted);">
+            <div>
+                Source Dataset: <strong style="color: var(--text-primary);">@r.SourceDataset</strong> &bull;
+                Provenance Mode: <span class="badge @(r.IsSynthetic ? "badge-critical" : "badge-resolved")">@(r.IsSynthetic ? "Synthetic (is_synthetic=true)" : "Real Operational")</span> &bull;
+                Evaluated Records: <strong style="color: var(--text-primary);">@r.TotalRecordsEvaluated</strong>
+                @if (!string.IsNullOrWhiteSpace(Model.SelectedDepartmentId))
+                {
+                    <span>
+                        &bull; Drill-down Active
+                        <a asp-action="Index" asp-route-dataset="@Model.Dataset" asp-route-fromDate="@fromStr" asp-route-toDate="@toStr" style="margin-left: 0.35rem;">(Show All 5 Departments)</a>
+                    </span>
+                }
+            </div>
+            <div>
+                Cutoff: @r.AsOfUtc.ToString("MMM dd, yyyy HH:mm") UTC &bull; Refreshed: @r.GeneratedAtUtc.ToString("MMM dd, yyyy HH:mm") UTC
+            </div>
+        </div>
+
+        @if (Model.IsAdmin && r.OverallCompositeScore != null)
+        {
+            var comp = r.OverallCompositeScore;
+            <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--brand-primary); background: linear-gradient(135deg, var(--bg-surface), var(--bg-surface-elevated)); padding: 1.25rem 1.5rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <span class="role-badge" style="margin-bottom: 0.35rem; display: inline-block;">Internal Administrator Weighted Score</span>
+                        <h3 style="margin-bottom: 0.2rem;">Composite Performance Index</h3>
+                        <p style="margin-bottom: 0; font-size: 0.85rem; color: var(--text-secondary);">
+                            Formula: S = &Sigma;(W<sub>i</sub> &times; P<sub>i</sub>) / 100 across all 7 indicators (min sample = @r.MinSampleThreshold). Restricted to Administrator role.
+                        </p>
+                    </div>
+                    <div style="text-align: right;">
+                        @if (comp.IsSufficientCoverage && comp.Score.HasValue)
+                        {
+                            <div style="font-size: 2.25rem; font-weight: 800; color: var(--brand-primary);">@comp.Score.Value.ToString("F1")<span style="font-size: 1.2rem; color: var(--text-muted);"> / 100</span></div>
+                            <span class="badge badge-resolved" style="margin-top: 0.25rem;">@comp.StatusLabel</span>
+                        }
+                        else
+                        {
+                            <div style="font-size: 1.5rem; font-weight: 700; color: var(--status-verification-text);">Insufficient Coverage</div>
+                            <span class="badge badge-verification" style="margin-top: 0.25rem;">@comp.CoveredIndicators / @comp.TotalIndicators Indicators Covered (Min @r.MinSampleThreshold obs)</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem;">
+            <div class="card-header" style="margin-bottom: 1rem;">
+                <h3 style="margin-bottom: 0.2rem;">Overall Municipal Performance Indicators</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">
+                    Approved weights &amp; denominators across all 7 indicators.
+                    @if (r.OverallIndicators.ResolutionTimeDetail.SampleCount > 0)
+                    {
+                        <span>
+                            Resolution Time: Avg @(r.OverallIndicators.ResolutionTimeDetail.AverageHours?.ToString("F1") ?? "N/A")h,
+                            Median @(r.OverallIndicators.ResolutionTimeDetail.MedianHours?.ToString("F1") ?? "N/A")h,
+                            P90 @(r.OverallIndicators.ResolutionTimeDetail.P90Hours?.ToString("F1") ?? "N/A")h.
+                        </span>
+                    }
+                    @if (r.OverallIndicators.SatisfactionDetail.EligibleClosedCount > 0)
+                    {
+                        <span>
+                            Satisfaction Responses: @r.OverallIndicators.SatisfactionDetail.ResponseCount / @r.OverallIndicators.SatisfactionDetail.EligibleClosedCount
+                            (@(r.OverallIndicators.SatisfactionDetail.ResponseRatePct?.ToString("F1") ?? "0.0")%).
+                        </span>
+                    }
+                </p>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
+                <partial name="_IndicatorCardPartial" model="r.OverallIndicators.ResolutionRate" />
+                <partial name="_IndicatorCardPartial" model="r.OverallIndicators.OnTimeResolutionRate" />
+                <partial name="_IndicatorCardPartial" model="r.OverallIndicators.ResolutionTime" />
+                <partial name="_IndicatorCardPartial" model="r.OverallIndicators.OverduePercentage" />
+                <partial name="_IndicatorCardPartial" model="r.OverallIndicators.ReopeningRate" />
+                <partial name="_IndicatorCardPartial" model="r.OverallIndicators.CitizenSatisfaction" />
+                <partial name="_IndicatorCardPartial" model="r.OverallIndicators.WorkloadManagement" />
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem; overflow-x: auto;">
+            <div class="card-header" style="margin-bottom: 1rem;">
+                <h3 style="margin-bottom: 0.2rem;">Department Comparison Ranking</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">Side-by-side performance breakdown across municipal departments. Click a department name to drill down.</p>
+            </div>
+
+            <table class="data-table" style="margin-top: 0;">
+                <thead>
+                    <tr>
+                        <th>Department</th>
+                        <th>Total Assigned</th>
+                        <th>Confirmed / Upheld</th>
+                        <th>Resolution Rate</th>
+                        <th>On-Time Rate</th>
+                        <th>Median Res Time</th>
+                        <th>Overdue %</th>
+                        <th>Satisfaction</th>
+                        @if (Model.IsAdmin)
+                        {
+                            <th style="text-align: right;">Composite Score</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var dept in r.Departments)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-action="Index"
+                                   asp-route-dataset="@Model.Dataset"
+                                   asp-route-fromDate="@fromStr"
+                                   asp-route-toDate="@toStr"
+                                   asp-route-departmentId="@dept.DepartmentId"
+                                   style="font-weight: 600; text-decoration: none;">
+                                    @dept.DepartmentName
+                                </a>
+                                <span style="font-size: 0.75rem; color: var(--text-muted);">(@dept.DepartmentCode)</span>
+                            </td>
+                            <td>@dept.TotalComplaints</td>
+                            <td style="color: var(--status-resolved-text);">@dept.ConfirmedOrUpheldCount</td>
+                            <td>@dept.Indicators.ResolutionRate.DisplayValue</td>
+                            <td>@dept.Indicators.OnTimeResolutionRate.DisplayValue</td>
+                            <td>@(dept.Indicators.ResolutionTime.IsSufficient && dept.Indicators.ResolutionTimeDetail.MedianHours.HasValue ? (dept.Indicators.ResolutionTimeDetail.MedianHours.Value.ToString("F1") + "h") : dept.Indicators.ResolutionTime.DisplayValue)</td>
+                            <td>@dept.Indicators.OverduePercentage.DisplayValue</td>
+                            <td>@dept.Indicators.CitizenSatisfaction.DisplayValue</td>
+                            @if (Model.IsAdmin)
+                            {
+                                <td style="text-align: right;">
+                                    @if (dept.CompositeScore?.IsSufficientCoverage == true && dept.CompositeScore.Score.HasValue)
+                                    {
+                                        <strong style="color: var(--brand-primary);">@dept.CompositeScore.Score.Value.ToString("F1") / 100</strong>
+                                    }
+                                    else
+                                    {
+                                        <span style="color: var(--text-muted); font-size: 0.8rem;">@(dept.CompositeScore?.StatusLabel ?? "Insufficient")</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+            <div class="card" style="padding: 1.25rem;">
+                <h3 style="margin-bottom: 0.35rem; font-size: 1.05rem;">Complaint Status Distribution</h3>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">Active vs. closed outcomes (@r.TotalRecordsEvaluated total records).</p>
+                <div style="position: relative; height: 280px; width: 100%;">
+                    <canvas id="statusDistributionChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card" style="padding: 1.25rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
+                    <h3 style="margin: 0; font-size: 1.05rem;">Demand &amp; Resolution Trends</h3>
+                    <div style="display: flex; gap: 0.35rem;">
+                        <button type="button" id="btnTrendMonthly" class="btn btn-primary" style="padding: 0.25rem 0.6rem; font-size: 0.78rem;">Monthly</button>
+                        <button type="button" id="btnTrendQuarterly" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.78rem;">Quarterly</button>
+                    </div>
+                </div>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">Incoming volume vs. confirmed/upheld resolutions (UTC).</p>
+                <div style="position: relative; height: 280px; width: 100%;">
+                    <canvas id="periodTrendChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card" style="padding: 1.25rem;">
+                <h3 style="margin-bottom: 0.35rem; font-size: 1.05rem;">Department Workload Comparison</h3>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">Total assigned vs. confirmed resolved vs. active backlog.</p>
+                <div style="position: relative; height: 280px; width: 100%;">
+                    <canvas id="departmentBarChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card" style="padding: 1.25rem;">
+                <h3 style="margin-bottom: 0.35rem; font-size: 1.05rem;">Top Categories by Volume</h3>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">Complaint distribution across predefined municipal categories.</p>
+                <div style="position: relative; height: 280px; width: 100%;">
+                    <canvas id="categoryDemandChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+            <div class="card" style="padding: 1.25rem; overflow-x: auto;">
+                <h3 style="margin-bottom: 0.5rem; font-size: 1.05rem;">SLA Compliance &amp; Resolution Patterns</h3>
+                @if (r.SlaPatterns.Count == 0)
+                {
+                    <p style="color: var(--text-muted); margin: 0;">No SLA pattern groups available.</p>
+                }
+                else
+                {
+                    <table class="data-table" style="margin-top: 0;">
+                        <thead>
+                            <tr>
+                                <th>Group</th>
+                                <th>Cases</th>
+                                <th>Ack SLA %</th>
+                                <th>Res SLA %</th>
+                                <th>Median / P90</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in r.SlaPatterns)
+                            {
+                                <tr>
+                                    <td><strong>@p.GroupName</strong></td>
+                                    <td>@p.TotalCases</td>
+                                    <td>@(p.AckCompliancePct.HasValue ? (p.AckCompliancePct.Value.ToString("F1") + "%") : "N/A")</td>
+                                    <td>@(p.ResolutionCompliancePct.HasValue ? (p.ResolutionCompliancePct.Value.ToString("F1") + "%") : "N/A")</td>
+                                    <td>@(p.MedianResolutionHours.HasValue ? (p.MedianResolutionHours.Value.ToString("F1") + "h / " + (p.P90ResolutionHours?.ToString("F1") ?? "N/A") + "h") : "N/A")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+
+            <div class="card" style="padding: 1.25rem; overflow-x: auto;">
+                <h3 style="margin-bottom: 0.5rem; font-size: 1.05rem;">Approximate Area Summaries (Privacy-Protected)</h3>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.75rem;">Areas with fewer than @r.MinSampleThreshold records are suppressed.</p>
+                @if (r.AreaSummaries.Count == 0)
+                {
+                    <p style="color: var(--text-muted); margin: 0;">No area records available.</p>
+                }
+                else
+                {
+                    <table class="data-table" style="margin-top: 0;">
+                        <thead>
+                            <tr>
+                                <th>Approximate Area</th>
+                                <th style="text-align: right;">Total</th>
+                                <th style="text-align: right;">Active Open</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in r.AreaSummaries)
+                            {
+                                <tr>
+                                    <td>@a.ApproximateArea</td>
+                                    @if (a.Suppressed)
+                                    {
+                                        <td colspan="2" style="text-align: right; color: var(--text-muted); font-size: 0.8rem;">Suppressed (&lt;@r.MinSampleThreshold)</td>
+                                    }
+                                    else
+                                    {
+                                        <td style="text-align: right; font-weight: 600;">@a.TotalComplaints</td>
+                                        <td style="text-align: right;">@a.ActiveOpenCount</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+
+        <script src="~/lib/chartjs/chart.umd.min.js"></script>
+        <script>
+            (function () {
+                function initCharts() {
+                    if (typeof Chart === 'undefined') {
+                        setTimeout(initCharts, 150);
+                        return;
+                    }
+
+                    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+                    const textColor = isDark ? '#94a3b8' : '#475569';
+                    const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
+
+                    const statusEl = document.getElementById('statusDistributionChart');
+                    const rawStatus = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.StatusDistribution)) || [];
+                    if (statusEl && rawStatus.length > 0) {
+                        new Chart(statusEl.getContext('2d'), {
+                            type: 'doughnut',
+                            data: {
+                                labels: rawStatus.map(s => s.status_name || s.StatusName || 'Status'),
+                                datasets: [{
+                                    data: rawStatus.map(s => s.count || s.Count || 0),
+                                    backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#64748b', '#06b6d4', '#ec4899'],
+                                    borderWidth: 1,
+                                    borderColor: isDark ? '#131b2b' : '#ffffff'
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: { legend: { position: 'bottom', labels: { color: textColor, font: { size: 11 } } } }
+                            }
+                        });
+                    }
+
+                    const trendEl = document.getElementById('periodTrendChart');
+                    const monthlyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.MonthlyTrends)) || [];
+                    const quarterlyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.QuarterlyTrends)) || [];
+                    let trendChart = null;
+
+                    function renderTrend(mode) {
+                        if (!trendEl) return;
+                        const series = (mode === 'quarterly' ? quarterlyData : monthlyData) || [];
+                        if (trendChart) trendChart.destroy();
+                        trendChart = new Chart(trendEl.getContext('2d'), {
+                            type: 'line',
+                            data: {
+                                labels: series.map(m => m.period_label || m.PeriodLabel || ''),
+                                datasets: [
+                                    {
+                                        label: 'Received',
+                                        data: series.map(m => (m.total_received ?? m.TotalReceived ?? 0)),
+                                        borderColor: '#3b82f6',
+                                        backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                                        fill: true,
+                                        tension: 0.2
+                                    },
+                                    {
+                                        label: 'Confirmed / Upheld',
+                                        data: series.map(m => (m.confirmed_or_upheld_count ?? m.ConfirmedOrUpheldCount ?? 0)),
+                                        borderColor: '#10b981',
+                                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                                        fill: true,
+                                        tension: 0.2
+                                    }
+                                ]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                scales: {
+                                    x: { ticks: { color: textColor }, grid: { color: gridColor } },
+                                    y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true }
+                                },
+                                plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                            }
+                        });
+                    }
+
+                    renderTrend('monthly');
+                    const btnM = document.getElementById('btnTrendMonthly');
+                    const btnQ = document.getElementById('btnTrendQuarterly');
+                    if (btnM && btnQ) {
+                        btnM.addEventListener('click', () => {
+                            btnM.className = 'btn btn-primary';
+                            btnQ.className = 'btn btn-secondary';
+                            renderTrend('monthly');
+                        });
+                        btnQ.addEventListener('click', () => {
+                            btnQ.className = 'btn btn-primary';
+                            btnM.className = 'btn btn-secondary';
+                            renderTrend('quarterly');
+                        });
+                    }
+
+                    const deptEl = document.getElementById('departmentBarChart');
+                    const deptData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.Departments)) || [];
+                    if (deptEl && deptData.length > 0) {
+                        new Chart(deptEl.getContext('2d'), {
+                            type: 'bar',
+                            data: {
+                                labels: deptData.map(d => d.department_code || d.DepartmentCode || ''),
+                                datasets: [
+                                    { label: 'Total Assigned', data: deptData.map(d => d.total_complaints ?? d.TotalComplaints ?? 0), backgroundColor: '#3b82f6' },
+                                    { label: 'Confirmed/Upheld', data: deptData.map(d => d.confirmed_or_upheld_count ?? d.ConfirmedOrUpheldCount ?? 0), backgroundColor: '#10b981' },
+                                    { label: 'Active Backlog', data: deptData.map(d => d.active_assigned_count ?? d.ActiveAssignedCount ?? 0), backgroundColor: '#f59e0b' }
+                                ]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                scales: {
+                                    x: { ticks: { color: textColor }, grid: { color: gridColor } },
+                                    y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true }
+                                },
+                                plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                            }
+                        });
+                    }
+
+                    const catEl = document.getElementById('categoryDemandChart');
+                    const catData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.CategoryTrends)) || [];
+                    if (catEl && catData.length > 0) {
+                        const topCategories = catData.slice(0, 8);
+                        new Chart(catEl.getContext('2d'), {
+                            type: 'bar',
+                            data: {
+                                labels: topCategories.map(c => c.category_name || c.CategoryName || ''),
+                                datasets: [
+                                    { label: 'Total Complaints', data: topCategories.map(c => c.total_complaints ?? c.TotalComplaints ?? 0), backgroundColor: '#06b6d4' }
+                                ]
+                            },
+                            options: {
+                                indexAxis: 'y',
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                scales: {
+                                    x: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true },
+                                    y: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                                },
+                                plugins: { legend: { display: false } }
+                            }
+                        });
+                    }
+                }
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', initCharts);
+                } else {
+                    initCharts();
+                }
+            })();
+        </script>
+    }
+}

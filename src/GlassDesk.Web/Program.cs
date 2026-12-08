@@ -1,6 +1,7 @@
 using GlassDesk.Web.Data;
 using GlassDesk.Web.Infrastructure;
 using GlassDesk.Web.Services.Dsa;
+using GlassDesk.Web.Services.Implementations;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -23,19 +24,22 @@ builder.WebHost.ConfigureKestrel(serverOptions =>
     serverOptions.Limits.MaxRequestBodySize = EvidenceStorageSettings.DefaultMaxMultipartRequestBodyBytes;
 });
 
-// 2. Configure MongoDB, Protected Evidence Storage, IDS Extraction, TimeProvider & Services
+// 2. Configure MongoDB, Protected Evidence Storage, IDS Analytics Client, TimeProvider & Services
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection(MongoDbSettings.SectionName));
 builder.Services.Configure<EvidenceStorageSettings>(
     builder.Configuration.GetSection(EvidenceStorageSettings.SectionName));
 builder.Services.Configure<IdsExtractionSettings>(
     builder.Configuration.GetSection(IdsExtractionSettings.SectionName));
+builder.Services.Configure<IdsAnalyticsClientSettings>(
+    builder.Configuration.GetSection(IdsAnalyticsClientSettings.SectionName));
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GlassDeskDbContext>();
 builder.Services.AddSingleton<IPasswordService, PasswordService>();
 builder.Services.AddSingleton<IProtectedEvidenceStorage,
                               GlassDesk.Web.Services.Implementations.LocalProtectedEvidenceStorage>();
+
 // DSA Component Registrations
 builder.Services.AddSingleton<IPublicComplaintDictionaryCache, PublicComplaintDictionaryCache>();
 builder.Services.AddScoped<IComplaintSimilarityEngine, ComplaintSimilarityEngine>();
@@ -59,6 +63,11 @@ builder.Services.AddScoped<IComplaintWorkflowService,
                            GlassDesk.Web.Services.Implementations.ComplaintWorkflowService>();
 builder.Services.AddScoped<IAnalyticsExtractionService,
                            GlassDesk.Web.Services.Implementations.AnalyticsExtractionService>();
+
+// Phase 3 Module 4 Analytics Client & Role Orchestration
+builder.Services.AddHttpClient<IIdsAnalyticsClient, IdsAnalyticsClient>();
+builder.Services.AddScoped<IAnalyticsOrchestrationService, AnalyticsOrchestrationService>();
+
 builder.Services.AddHostedService<GlassDesk.Web.Services.Implementations.ReviewDeadlineBackgroundService>();
 
 // 3. Configure Cookie-based Authentication with immediate deactivated/modified account invalidation
