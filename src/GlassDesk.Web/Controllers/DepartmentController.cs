@@ -1,9 +1,10 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
 using GlassDesk.Web.Services.Dsa;
+using GlassDesk.Web.Services.Implementations;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,6 +22,7 @@ public class DepartmentController : Controller
     private readonly ILogger<DepartmentController> _logger;
     private readonly IEvidenceService? _evidenceService;
     private readonly ISlaService? _slaService;
+    private readonly IPredictiveAnalyticsService? _predictiveService;
     private readonly TimeProvider _timeProvider;
 
     public DepartmentController(
@@ -29,7 +31,8 @@ public class DepartmentController : Controller
         ILogger<DepartmentController> logger,
         IEvidenceService? evidenceService = null,
         ISlaService? slaService = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IPredictiveAnalyticsService? predictiveService = null)
     {
         _context = context;
         _workflowService = workflowService;
@@ -37,6 +40,7 @@ public class DepartmentController : Controller
         _evidenceService = evidenceService;
         _slaService = slaService;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _predictiveService = predictiveService;
     }
 
     [HttpGet]
@@ -403,6 +407,11 @@ public class DepartmentController : Controller
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var isAckOverdue = _slaService?.IsAckOverdue(complaint, now) ?? false;
         var isResOverdue = _slaService?.IsResolutionOverdue(complaint, now) ?? false;
+        var delayRiskCard = await PredictiveDelayRiskUiHelper.BuildDelayRiskCardAsync(
+            _predictiveService,
+            complaint,
+            evidenceItems,
+            User);
 
         return new DepartmentComplaintDetailViewModel
         {
@@ -426,7 +435,8 @@ public class DepartmentController : Controller
             },
             HasValidResolutionEvidence = hasValidResolutionEvidence,
             IsAckOverdue = isAckOverdue,
-            IsResolutionOverdue = isResOverdue
+            IsResolutionOverdue = isResOverdue,
+            DelayRiskCard = delayRiskCard
         };
     }
 

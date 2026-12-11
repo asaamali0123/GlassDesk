@@ -92,7 +92,7 @@
         }
 
         <!-- SLA Deadlines & Status (Supervisory Inspection) -->
-        <div class="card" style="margin-top: 1rem; background-color: var(--bg-surface-elevated); border-left: 3px solid @(Model.IsAckOverdue || Model.IsResolutionOverdue ? "#ef4444" : "var(--brand-primary)"); padding: 0.75rem 1rem; font-size: 0.85rem;">
+        <div class="card" style="margin-top: 1rem; background-color: var(--bg-surface-elevated); border-left: 3px solid @(Model.IsAckOverdue || Model.IsResolutionOverdue ? "var(--bad)" : "var(--brand-primary)"); padding: 0.75rem 1rem; font-size: 0.85rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                 <div>
                     <strong style="color: var(--text-primary);">SLA Performance Details</strong>
@@ -118,7 +118,7 @@
                     <span style="color: var(--text-secondary);">Acknowledgment Deadline:</span>
                     @if (Model.Complaint.AckDeadlineUtc.HasValue)
                     {
-                        <strong style="color: @(Model.IsAckOverdue ? "#f87171" : "var(--text-primary)");">
+                        <strong style="color: @(Model.IsAckOverdue ? "var(--bad)" : "var(--text-primary)");">
                             @Model.Complaint.AckDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
                         </strong>
                         @if (Model.Complaint.AckSlaMet.HasValue)
@@ -138,7 +138,7 @@
                     <span style="color: var(--text-secondary);">Resolution SLA Deadline:</span>
                     @if (Model.Complaint.ResolutionSlaDeadlineUtc.HasValue)
                     {
-                        <strong style="color: @(Model.IsResolutionOverdue ? "#f87171" : "var(--text-primary)");">
+                        <strong style="color: @(Model.IsResolutionOverdue ? "var(--bad)" : "var(--text-primary)");">
                             @Model.Complaint.ResolutionSlaDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
                         </strong>
                         @if (Model.Complaint.ResolutionSlaMet.HasValue)
@@ -155,6 +155,8 @@
                 </div>
             </div>
         </div>
+
+        <partial name="_DelayRiskAdvisoryPartial" model="Model.DelayRiskCard" />
     </div>
 
     <!-- Supervisory Dispute Review Action Card -->
@@ -169,7 +171,7 @@
             </div>
 
             <div class="card" style="background-color: var(--bg-surface-elevated); padding: 0.85rem 1rem; margin-bottom: 1rem;">
-                <strong style="color: #fb7185;">Citizen Dispute Reason:</strong>
+                <strong style="color: var(--bad);">Citizen Dispute Reason:</strong>
                 <p style="margin: 0.3rem 0 0; color: var(--text-primary);">@Model.Complaint.DisputeReason</p>
             </div>
 
@@ -183,7 +185,7 @@
                 </div>
 
                 <div style="display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
-                    <button type="submit" name="Approve" value="false" class="btn btn-secondary" style="border-color: #10b981; color: #34d399;">
+                    <button type="submit" name="Approve" value="false" class="btn btn-secondary" style="border-color: var(--ok); color: var(--ok);">
                         ✓ Reject Dispute (Uphold Resolution &rarr; ResolvedSupervisorUpheld)
                     </button>
                     <button type="submit" name="Approve" value="true" class="btn btn-danger">
@@ -206,7 +208,7 @@
             </div>
 
             <div class="card" style="background-color: var(--bg-surface-elevated); padding: 0.85rem 1rem; margin-bottom: 1rem;">
-                <strong style="color: #fbbf24;">Citizen Reopening Reason:</strong>
+                <strong style="color: var(--warn);">Citizen Reopening Reason:</strong>
                 <p style="margin: 0.3rem 0 0; color: var(--text-primary);">@Model.Complaint.ReopenReason</p>
             </div>
 
@@ -348,8 +350,8 @@
 
                         @if (!string.IsNullOrEmpty(action.InternalNotes))
                         {
-                            <div style="margin-top: 0.4rem; padding: 0.4rem 0.75rem; background: rgba(245, 158, 11, 0.08); border-left: 3px solid #f59e0b; border-radius: var(--radius-sm); font-size: 0.8rem;">
-                                <strong style="color: #fbbf24;">🔒 Staff Internal Note:</strong>
+                            <div style="margin-top: 0.4rem; padding: 0.4rem 0.75rem; background: var(--status-verification-bg); border-left: 3px solid var(--warn); border-radius: var(--radius-sm); font-size: 0.8rem;">
+                                <strong style="color: var(--warn);">🔒 Staff Internal Note:</strong>
                                 <span style="color: var(--text-primary); margin-left: 0.35rem;">@action.InternalNotes</span>
                             </div>
                         }

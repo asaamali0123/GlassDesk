@@ -145,8 +145,8 @@
 
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
                 <!-- Accept Resolution -->
-                <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid #10b981;">
-                    <h4 style="margin-bottom: 0.35rem; color: #34d399;">Accept &amp; Confirm Resolution</h4>
+                <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid var(--ok);">
+                    <h4 style="margin-bottom: 0.35rem; color: var(--ok);">Accept &amp; Confirm Resolution</h4>
                     <p style="font-size: 0.85rem; color: var(--text-secondary);">Confirm the issue has been satisfactorily resolved and close the complaint.</p>
                     <form asp-action="AcceptResolution" method="post">
                         @Html.AntiForgeryToken()
@@ -155,15 +155,15 @@
                             <label for="acceptNote" class="form-label">Confirmation Note (Optional)</label>
                             <textarea id="acceptNote" name="note" rows="2" class="form-control" maxlength="1000" placeholder="Optional confirmation note..."></textarea>
                         </div>
-                        <button type="submit" class="btn btn-primary" style="width: 100%; background-color: #10b981; border-color: #10b981;">
+                        <button type="submit" class="btn btn-primary" style="width: 100%; background-color: var(--ok); border-color: var(--ok);">
                             ✓ Accept Resolution
                         </button>
                     </form>
                 </div>
 
                 <!-- Dispute Resolution -->
-                <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid #ef4444;">
-                    <h4 style="margin-bottom: 0.35rem; color: #fb7185;">Dispute Resolution</h4>
+                <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid var(--bad);">
+                    <h4 style="margin-bottom: 0.35rem; color: var(--bad);">Dispute Resolution</h4>
                     <p style="font-size: 0.85rem; color: var(--text-secondary);">If the problem remains unresolved or evidence is insufficient, escalate to a Supervisor.</p>
                     <form asp-action="DisputeResolution" method="post">
                         @Html.AntiForgeryToken()
@@ -187,7 +187,7 @@
             <p style="color: var(--text-primary); white-space: pre-line; margin-bottom: 0.4rem;">@Model.ResolutionSummary</p>
             @if (Model.Status == ComplaintStatus.Disputed && !string.IsNullOrEmpty(Model.DisputeReason))
             {
-                <div style="margin-top: 0.75rem; font-size: 0.85rem; color: #fb7185;">
+                <div style="margin-top: 0.75rem; font-size: 0.85rem; color: var(--bad);">
                     <strong>Your Dispute Reason (Under Supervisor Review):</strong> "@Model.DisputeReason"
                 </div>
             }

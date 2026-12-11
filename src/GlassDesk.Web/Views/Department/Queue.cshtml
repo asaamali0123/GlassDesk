@@ -70,9 +70,9 @@
             <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">In Progress</div>
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-verification-text); margin-top: 0.25rem;">@Model.InProgressCount</div>
         </div>
-        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid #ef4444;">
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--bad);">
             <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">SLA Overdue</div>
-            <div style="font-size: 1.75rem; font-weight: 700; color: #f87171; margin-top: 0.25rem;">@Model.OverdueCount</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--bad); margin-top: 0.25rem;">@Model.OverdueCount</div>
         </div>
     </div>
 
@@ -191,7 +191,7 @@
                                 }
                                 else if (c.OfficialPriority == PriorityLevel.High)
                                 {
-                                    <span class="badge badge-critical" style="background-color: rgba(244, 63, 94, 0.1); color: #fb7185;">High</span>
+                                    <span class="badge badge-critical" style="background-color: rgba(244, 63, 94, 0.1); color: var(--bad);">High</span>
                                 }
                                 else if (c.OfficialPriority == PriorityLevel.Normal)
                                 {

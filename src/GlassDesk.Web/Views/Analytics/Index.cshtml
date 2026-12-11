@@ -1,4 +1,4 @@
-@model GlassDesk.Web.Models.ViewModels.AnalyticsDashboardViewModel
+﻿@model GlassDesk.Web.Models.ViewModels.AnalyticsDashboardViewModel
 @{
     ViewData["Title"] = Model.IsAdmin ? "Administrator Analytics & Performance" : "Supervisor Operational Oversight";
     var r = Model.Report;
@@ -80,8 +80,8 @@
 
     @if (Model.IsServiceOffline)
     {
-        <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1.25rem; text-align: center;">
-            <h3 style="color: #fbbf24; margin-bottom: 0.5rem;">Analytics Service Offline</h3>
+        <div class="card" style="border-left: 4px solid var(--warn); background: var(--status-verification-bg); padding: 1.25rem; text-align: center;">
+            <h3 style="color: var(--warn); margin-bottom: 0.5rem;">Analytics Service Offline</h3>
             <p style="color: var(--text-secondary); max-width: 550px; margin: 0 auto;">
                 The Python FastAPI IDS analytics service is not responding at port 8001. Ensure Python uvicorn is running, or verify service credentials.
             </p>
@@ -89,8 +89,8 @@
     }
     else if (!string.IsNullOrEmpty(Model.ErrorMessage))
     {
-        <div class="card" style="border-left: 4px solid #ef4444;">
-            <strong style="color: #f87171;">Analytics Error:</strong>
+        <div class="card" style="border-left: 4px solid var(--bad);">
+            <strong style="color: var(--bad);">Analytics Error:</strong>
             <span style="margin-left: 0.35rem;">@Model.ErrorMessage</span>
         </div>
     }
@@ -98,8 +98,8 @@
     {
         if (r.IsSynthetic)
         {
-            <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.1); margin-bottom: 1rem; padding: 0.85rem 1.25rem;">
-                <strong style="color: #fbbf24;">SYNTHETIC BENCHMARK MODE (is_synthetic=true):</strong>
+            <div class="card" style="border-left: 4px solid var(--warn); background: var(--status-verification-bg); margin-bottom: 1rem; padding: 0.85rem 1.25rem;">
+                <strong style="color: var(--warn);">SYNTHETIC BENCHMARK MODE (is_synthetic=true):</strong>
                 <span style="margin-left: 0.4rem; color: var(--text-secondary);">
                     Displaying artificial seeded dataset for IDS testing and verification. Never mix with or cite as real operational performance.
                 </span>
@@ -192,7 +192,7 @@
                 <p style="margin-bottom: 0; font-size: 0.85rem;">Side-by-side performance breakdown across municipal departments. Click a department name to drill down.</p>
             </div>
 
-            <table class="data-table" style="margin-top: 0;">
+            <table class="data-table" data-no-search="true" style="margin-top: 0;">
                 <thead>
                     <tr>
                         <th>Department</th>
@@ -250,7 +250,7 @@
             </table>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
             <div class="card" style="padding: 1.25rem;">
                 <h3 style="margin-bottom: 0.35rem; font-size: 1.05rem;">Complaint Status Distribution</h3>
                 <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">Active vs. closed outcomes (@r.TotalRecordsEvaluated total records).</p>
@@ -299,7 +299,7 @@
                 }
                 else
                 {
-                    <table class="data-table" style="margin-top: 0;">
+                    <table class="data-table" data-no-search="true" style="margin-top: 0;">
                         <thead>
                             <tr>
                                 <th>Group</th>
@@ -334,7 +334,7 @@
                 }
                 else
                 {
-                    <table class="data-table" style="margin-top: 0;">
+                    <table class="data-table" data-no-search="true" style="margin-top: 0;">
                         <thead>
                             <tr>
                                 <th>Approximate Area</th>
@@ -366,156 +366,181 @@
 
         <script src="~/lib/chartjs/chart.umd.min.js"></script>
         <script>
-            (function () {
-                function initCharts() {
-                    if (typeof Chart === 'undefined') {
-                        setTimeout(initCharts, 150);
-                        return;
-                    }
+                (function () {
+                    function initCharts() {
+                        if (typeof Chart === 'undefined') {
+                            setTimeout(initCharts, 150);
+                            return;
+                        }
 
-                    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-                    const textColor = isDark ? '#94a3b8' : '#475569';
-                    const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
+                        const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+                        const textColor = isDark ? '#94a3b8' : '#475569';
+                        const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
 
-                    const statusEl = document.getElementById('statusDistributionChart');
-                    const rawStatus = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.StatusDistribution)) || [];
-                    if (statusEl && rawStatus.length > 0) {
-                        new Chart(statusEl.getContext('2d'), {
-                            type: 'doughnut',
-                            data: {
-                                labels: rawStatus.map(s => s.status_name || s.StatusName || 'Status'),
-                                datasets: [{
-                                    data: rawStatus.map(s => s.count || s.Count || 0),
-                                    backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#64748b', '#06b6d4', '#ec4899'],
-                                    borderWidth: 1,
-                                    borderColor: isDark ? '#131b2b' : '#ffffff'
-                                }]
-                            },
-                            options: {
-                                responsive: true,
-                                maintainAspectRatio: false,
-                                plugins: { legend: { position: 'bottom', labels: { color: textColor, font: { size: 11 } } } }
-                            }
-                        });
-                    }
-
-                    const trendEl = document.getElementById('periodTrendChart');
-                    const monthlyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.MonthlyTrends)) || [];
-                    const quarterlyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.QuarterlyTrends)) || [];
-                    let trendChart = null;
-
-                    function renderTrend(mode) {
-                        if (!trendEl) return;
-                        const series = (mode === 'quarterly' ? quarterlyData : monthlyData) || [];
-                        if (trendChart) trendChart.destroy();
-                        trendChart = new Chart(trendEl.getContext('2d'), {
-                            type: 'line',
-                            data: {
-                                labels: series.map(m => m.period_label || m.PeriodLabel || ''),
-                                datasets: [
-                                    {
-                                        label: 'Received',
-                                        data: series.map(m => (m.total_received ?? m.TotalReceived ?? 0)),
-                                        borderColor: '#3b82f6',
-                                        backgroundColor: 'rgba(59, 130, 246, 0.12)',
-                                        fill: true,
-                                        tension: 0.2
-                                    },
-                                    {
-                                        label: 'Confirmed / Upheld',
-                                        data: series.map(m => (m.confirmed_or_upheld_count ?? m.ConfirmedOrUpheldCount ?? 0)),
-                                        borderColor: '#10b981',
-                                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                                        fill: true,
-                                        tension: 0.2
+                        // 1. Doughnut: Status Distribution
+                        const statusEl = document.getElementById('statusDistributionChart');
+                        const rawStatus = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.StatusDistribution)) || [];
+                        if (statusEl && rawStatus.length > 0) {
+                            new Chart(statusEl.getContext('2d'), {
+                                type: 'doughnut',
+                                data: {
+                                    labels: rawStatus.map(s => s.status_name || s.StatusName || 'Status'),
+                                    datasets: [{
+                                        data: rawStatus.map(s => s.count || s.Count || 0),
+                                        backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#64748b', '#06b6d4', '#ec4899'],
+                                        borderWidth: 2,
+                                        borderColor: isDark ? '#131b2b' : '#ffffff'
+                                    }]
+                                },
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    plugins: {
+                                        legend: { position: 'bottom', labels: { color: textColor, font: { size: 11 }, padding: 12 } }
                                     }
-                                ]
-                            },
-                            options: {
-                                responsive: true,
-                                maintainAspectRatio: false,
-                                scales: {
-                                    x: { ticks: { color: textColor }, grid: { color: gridColor } },
-                                    y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true }
+                                }
+                            });
+                        }
+
+                        // 2. Line / Area Chart: Demand & Resolution Trends
+                        const trendEl = document.getElementById('periodTrendChart');
+                        const monthlyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.MonthlyTrends)) || [];
+                        const quarterlyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.QuarterlyTrends)) || [];
+                        let trendChart = null;
+
+                        // Clean translucent canvas fills (replaces invalid var(--...) strings that caused the pitch-black blob)
+                        const receivedFillColor = isDark ? 'rgba(59, 130, 246, 0.22)' : 'rgba(59, 130, 246, 0.12)';
+                        const confirmedFillColor = isDark ? 'rgba(16, 185, 129, 0.22)' : 'rgba(16, 185, 129, 0.12)';
+
+                        function renderTrend(mode) {
+                            if (!trendEl) return;
+                            const series = (mode === 'quarterly' ? quarterlyData : monthlyData) || [];
+                            if (trendChart) trendChart.destroy();
+
+                            trendChart = new Chart(trendEl.getContext('2d'), {
+                                type: 'line',
+                                data: {
+                                    labels: series.map(m => m.period_label || m.PeriodLabel || ''),
+                                    datasets: [
+                                        {
+                                            label: 'Received',
+                                            data: series.map(m => (m.total_received ?? m.TotalReceived ?? 0)),
+                                            borderColor: '#3b82f6',
+                                            backgroundColor: receivedFillColor,
+                                            borderWidth: 2.5,
+                                            fill: true,
+                                            tension: 0.3,
+                                            pointRadius: 4,
+                                            pointHoverRadius: 6,
+                                            pointBackgroundColor: '#3b82f6',
+                                            pointBorderColor: isDark ? '#131b2b' : '#ffffff'
+                                        },
+                                        {
+                                            label: 'Confirmed / Upheld',
+                                            data: series.map(m => (m.confirmed_or_upheld_count ?? m.ConfirmedOrUpheldCount ?? 0)),
+                                            borderColor: '#10b981',
+                                            backgroundColor: confirmedFillColor,
+                                            borderWidth: 2.5,
+                                            fill: true,
+                                            tension: 0.3,
+                                            pointRadius: 4,
+                                            pointHoverRadius: 6,
+                                            pointBackgroundColor: '#10b981',
+                                            pointBorderColor: isDark ? '#131b2b' : '#ffffff'
+                                        }
+                                    ]
                                 },
-                                plugins: { legend: { position: 'top', labels: { color: textColor } } }
-                            }
-                        });
-                    }
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    scales: {
+                                        x: { ticks: { color: textColor, font: { size: 11 } }, grid: { color: gridColor } },
+                                        y: { ticks: { color: textColor, font: { size: 11 } }, grid: { color: gridColor }, beginAtZero: true }
+                                    },
+                                    plugins: {
+                                        legend: { position: 'top', labels: { color: textColor, font: { size: 12 }, padding: 10 } }
+                                    }
+                                }
+                            });
+                        }
 
-                    renderTrend('monthly');
-                    const btnM = document.getElementById('btnTrendMonthly');
-                    const btnQ = document.getElementById('btnTrendQuarterly');
-                    if (btnM && btnQ) {
-                        btnM.addEventListener('click', () => {
-                            btnM.className = 'btn btn-primary';
-                            btnQ.className = 'btn btn-secondary';
-                            renderTrend('monthly');
-                        });
-                        btnQ.addEventListener('click', () => {
-                            btnQ.className = 'btn btn-primary';
-                            btnM.className = 'btn btn-secondary';
-                            renderTrend('quarterly');
-                        });
-                    }
+                        renderTrend('monthly');
+                        const btnM = document.getElementById('btnTrendMonthly');
+                        const btnQ = document.getElementById('btnTrendQuarterly');
+                        if (btnM && btnQ) {
+                            btnM.addEventListener('click', () => {
+                                btnM.className = 'btn btn-primary';
+                                btnQ.className = 'btn btn-secondary';
+                                renderTrend('monthly');
+                            });
+                            btnQ.addEventListener('click', () => {
+                                btnQ.className = 'btn btn-primary';
+                                btnM.className = 'btn btn-secondary';
+                                renderTrend('quarterly');
+                            });
+                        }
 
-                    const deptEl = document.getElementById('departmentBarChart');
-                    const deptData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.Departments)) || [];
-                    if (deptEl && deptData.length > 0) {
-                        new Chart(deptEl.getContext('2d'), {
-                            type: 'bar',
-                            data: {
-                                labels: deptData.map(d => d.department_code || d.DepartmentCode || ''),
-                                datasets: [
-                                    { label: 'Total Assigned', data: deptData.map(d => d.total_complaints ?? d.TotalComplaints ?? 0), backgroundColor: '#3b82f6' },
-                                    { label: 'Confirmed/Upheld', data: deptData.map(d => d.confirmed_or_upheld_count ?? d.ConfirmedOrUpheldCount ?? 0), backgroundColor: '#10b981' },
-                                    { label: 'Active Backlog', data: deptData.map(d => d.active_assigned_count ?? d.ActiveAssignedCount ?? 0), backgroundColor: '#f59e0b' }
-                                ]
-                            },
-                            options: {
-                                responsive: true,
-                                maintainAspectRatio: false,
-                                scales: {
-                                    x: { ticks: { color: textColor }, grid: { color: gridColor } },
-                                    y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true }
+                        // 3. Department Workload Bar Chart
+                        const deptEl = document.getElementById('departmentBarChart');
+                        const deptData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.Departments)) || [];
+                        if (deptEl && deptData.length > 0) {
+                            new Chart(deptEl.getContext('2d'), {
+                                type: 'bar',
+                                data: {
+                                    labels: deptData.map(d => d.department_code || d.DepartmentCode || ''),
+                                    datasets: [
+                                        { label: 'Total Assigned', data: deptData.map(d => d.total_complaints ?? d.TotalComplaints ?? 0), backgroundColor: '#3b82f6', borderRadius: 4 },
+                                        { label: 'Confirmed/Upheld', data: deptData.map(d => d.confirmed_or_upheld_count ?? d.ConfirmedOrUpheldCount ?? 0), backgroundColor: '#10b981', borderRadius: 4 },
+                                        { label: 'Active Backlog', data: deptData.map(d => d.active_assigned_count ?? d.ActiveAssignedCount ?? 0), backgroundColor: '#f59e0b', borderRadius: 4 }
+                                    ]
                                 },
-                                plugins: { legend: { position: 'top', labels: { color: textColor } } }
-                            }
-                        });
-                    }
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    scales: {
+                                        x: { ticks: { color: textColor, font: { size: 11 } }, grid: { color: gridColor } },
+                                        y: { ticks: { color: textColor, font: { size: 11 } }, grid: { color: gridColor }, beginAtZero: true }
+                                    },
+                                    plugins: {
+                                        legend: { position: 'top', labels: { color: textColor, font: { size: 11 }, padding: 10 } }
+                                    }
+                                }
+                            });
+                        }
 
-                    const catEl = document.getElementById('categoryDemandChart');
-                    const catData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.CategoryTrends)) || [];
-                    if (catEl && catData.length > 0) {
-                        const topCategories = catData.slice(0, 8);
-                        new Chart(catEl.getContext('2d'), {
-                            type: 'bar',
-                            data: {
-                                labels: topCategories.map(c => c.category_name || c.CategoryName || ''),
-                                datasets: [
-                                    { label: 'Total Complaints', data: topCategories.map(c => c.total_complaints ?? c.TotalComplaints ?? 0), backgroundColor: '#06b6d4' }
-                                ]
-                            },
-                            options: {
-                                indexAxis: 'y',
-                                responsive: true,
-                                maintainAspectRatio: false,
-                                scales: {
-                                    x: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true },
-                                    y: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                        // 4. Horizontal Bar: Top Categories by Volume
+                        const catEl = document.getElementById('categoryDemandChart');
+                        const catData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.CategoryTrends)) || [];
+                        if (catEl && catData.length > 0) {
+                            const topCategories = catData.slice(0, 8);
+                            new Chart(catEl.getContext('2d'), {
+                                type: 'bar',
+                                data: {
+                                    labels: topCategories.map(c => c.category_name || c.CategoryName || ''),
+                                    datasets: [
+                                        { label: 'Total Complaints', data: topCategories.map(c => c.total_complaints ?? c.TotalComplaints ?? 0), backgroundColor: '#06b6d4', borderRadius: 4 }
+                                    ]
                                 },
-                                plugins: { legend: { display: false } }
-                            }
-                        });
+                                options: {
+                                    indexAxis: 'y',
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    scales: {
+                                        x: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor }, beginAtZero: true },
+                                        y: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                                    },
+                                    plugins: { legend: { display: false } }
+                                }
+                            });
+                        }
                     }
-                }
 
-                if (document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', initCharts);
-                } else {
-                    initCharts();
-                }
-            })();
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', initCharts);
+                    } else {
+                        initCharts();
+                    }
+                })();
         </script>
     }
-}
+</div>

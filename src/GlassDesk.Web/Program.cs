@@ -64,9 +64,11 @@ builder.Services.AddScoped<IComplaintWorkflowService,
 builder.Services.AddScoped<IAnalyticsExtractionService,
                            GlassDesk.Web.Services.Implementations.AnalyticsExtractionService>();
 
-// Phase 3 Module 4 Analytics Client & Role Orchestration
+// Phase 3 Module 4 & Module 5 Analytics & Predictive Client Orchestration
 builder.Services.AddHttpClient<IIdsAnalyticsClient, IdsAnalyticsClient>();
+builder.Services.AddHttpClient<IIdsPredictionClient, IdsPredictionClient>();
 builder.Services.AddScoped<IAnalyticsOrchestrationService, AnalyticsOrchestrationService>();
+builder.Services.AddScoped<IPredictiveAnalyticsService, PredictiveAnalyticsService>();
 
 builder.Services.AddHostedService<GlassDesk.Web.Services.Implementations.ReviewDeadlineBackgroundService>();
 

@@ -1,4 +1,4 @@
-@model GlassDesk.Web.Models.ViewModels.AnalyticsDashboardViewModel
+﻿@model GlassDesk.Web.Models.ViewModels.AnalyticsDashboardViewModel
 @{
     ViewData["Title"] = $"{Model.UserDepartmentName} - Department Analytics";
     var r = Model.Report;
@@ -47,8 +47,8 @@
 
     @if (Model.IsServiceOffline)
     {
-        <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1.25rem; text-align: center;">
-            <h3 style="color: #fbbf24; margin-bottom: 0.5rem;">Analytics Service Offline</h3>
+        <div class="card" style="border-left: 4px solid var(--warn); background: var(--status-verification-bg); padding: 1.25rem; text-align: center;">
+            <h3 style="color: var(--warn); margin-bottom: 0.5rem;">Analytics Service Offline</h3>
             <p style="color: var(--text-secondary); max-width: 550px; margin: 0 auto;">
                 The Python FastAPI IDS analytics service is not responding at port 8001. Ensure Python uvicorn is running.
             </p>
@@ -56,8 +56,8 @@
     }
     else if (!string.IsNullOrEmpty(Model.ErrorMessage))
     {
-        <div class="card" style="border-left: 4px solid #ef4444;">
-            <strong style="color: #f87171;">Analytics Error:</strong>
+        <div class="card" style="border-left: 4px solid var(--bad);">
+            <strong style="color: var(--bad);">Analytics Error:</strong>
             <span style="margin-left: 0.35rem;">@Model.ErrorMessage</span>
         </div>
     }

@@ -1,7 +1,8 @@
-﻿using GlassDesk.Web.Data;
+using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
+using GlassDesk.Web.Services.Implementations;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,6 +19,7 @@ public class SupervisorController : Controller
     private readonly IEvidenceService? _evidenceService;
     private readonly IComplaintWorkflowService? _workflowService;
     private readonly ISlaService? _slaService;
+    private readonly IPredictiveAnalyticsService? _predictiveService;
     private readonly TimeProvider _timeProvider;
 
     public SupervisorController(
@@ -25,13 +27,15 @@ public class SupervisorController : Controller
         IEvidenceService? evidenceService = null,
         IComplaintWorkflowService? workflowService = null,
         ISlaService? slaService = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IPredictiveAnalyticsService? predictiveService = null)
     {
         _context = context;
         _evidenceService = evidenceService;
         _workflowService = workflowService;
         _slaService = slaService;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _predictiveService = predictiveService;
     }
 
     [HttpGet]
@@ -200,13 +204,20 @@ public class SupervisorController : Controller
         }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var delayRiskCard = await PredictiveDelayRiskUiHelper.BuildDelayRiskCardAsync(
+            _predictiveService,
+            complaint,
+            evidenceItems,
+            User);
+
         var viewModel = new SupervisorComplaintAuditViewModel
         {
             Complaint = complaint,
             Timeline = timeline,
             EvidenceItems = evidenceItems,
             IsAckOverdue = _slaService?.IsAckOverdue(complaint, now) ?? false,
-            IsResolutionOverdue = _slaService?.IsResolutionOverdue(complaint, now) ?? false
+            IsResolutionOverdue = _slaService?.IsResolutionOverdue(complaint, now) ?? false,
+            DelayRiskCard = delayRiskCard
         };
 
         return View(viewModel);

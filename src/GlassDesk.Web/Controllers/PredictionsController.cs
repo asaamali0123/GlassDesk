@@ -92,7 +92,7 @@ public class PredictionsController : Controller
         var isOffline = IsOfflineError(demandResult.ErrorMessage) &&
                         IsOfflineError(perfResult.ErrorMessage) &&
                         IsOfflineError(hotspotResult.ErrorMessage) &&
-                        (activeComplaints.Count == 0 || IsOfflineError(delayResult.ErrorMessage));
+                        (delayResult.Success || IsOfflineError(delayResult.ErrorMessage));
 
         var viewModel = new PredictiveDashboardViewModel
         {
@@ -185,7 +185,7 @@ public class PredictionsController : Controller
 
         var isOffline = IsOfflineError(demandResult.ErrorMessage) &&
                         IsOfflineError(perfResult.ErrorMessage) &&
-                        (activeComplaints.Count == 0 || IsOfflineError(delayResult.ErrorMessage));
+                        (delayResult.Success || IsOfflineError(delayResult.ErrorMessage));
 
         var deptLabel = !string.IsNullOrWhiteSpace(refData.SelectedDepartmentDisplayName) &&
                         refData.SelectedDepartmentDisplayName != "All 5 Departments"

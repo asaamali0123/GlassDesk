@@ -1,8 +1,8 @@
-@model GlassDesk.Web.Models.ViewModels.ComplaintDelayRiskCardViewModel?
+﻿@model GlassDesk.Web.Models.ViewModels.ComplaintDelayRiskCardViewModel?
 
 @if (Model != null)
 {
-    <div class="card" style="margin-top: 1rem; margin-bottom: 1rem; background-color: var(--bg-surface-elevated); border-left: 4px solid @(Model.Prediction?.RiskTier == "High" ? "#ef4444" : Model.Prediction?.RiskTier == "Medium" ? "#f59e0b" : "var(--brand-primary)"); padding: 0.9rem 1.1rem; font-size: 0.85rem;">
+    <div class="card" style="margin-top: 1rem; margin-bottom: 1rem; background-color: var(--bg-surface-elevated); border-left: 4px solid @(Model.Prediction?.RiskTier == "High" ? "var(--bad)" : Model.Prediction?.RiskTier == "Medium" ? "var(--warn)" : "var(--brand-primary)"); padding: 0.9rem 1.1rem; font-size: 0.85rem;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
             <div>
                 <span class="badge badge-verification" style="font-size: 0.72rem; margin-bottom: 0.25rem;">Advisory ML Prediction &bull; Never Auto-Applies</span>
@@ -34,13 +34,13 @@
         }
         else if (Model.IsServiceOffline)
         {
-            <div style="margin-top: 0.5rem; color: #fbbf24; font-size: 0.82rem;">
+            <div style="margin-top: 0.5rem; color: var(--warn); font-size: 0.82rem;">
                 <strong>Delay-Risk Service Unavailable:</strong> @Model.ErrorMessage
             </div>
         }
         else if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
         {
-            <div style="margin-top: 0.5rem; color: #f87171; font-size: 0.82rem;">
+            <div style="margin-top: 0.5rem; color: var(--bad); font-size: 0.82rem;">
                 <strong>Delay-Risk Unavailable:</strong> @Model.ErrorMessage
             </div>
         }
@@ -80,8 +80,8 @@
                 </div>
             }
 
-            <div style="margin-top: 0.55rem; padding: 0.45rem 0.65rem; background: rgba(245, 158, 11, 0.08); border-radius: 6px; font-size: 0.76rem; color: var(--text-secondary);">
-                <strong style="color: #fbbf24;">Advisory Only:</strong> @p.Limitations Policy: @p.ThresholdPolicy
+            <div style="margin-top: 0.55rem; padding: 0.45rem 0.65rem; background: var(--status-verification-bg); border-radius: 6px; font-size: 0.76rem; color: var(--text-secondary);">
+                <strong style="color: var(--warn);">Advisory Only:</strong> @p.Limitations Policy: @p.ThresholdPolicy
             </div>
         }
     </div>

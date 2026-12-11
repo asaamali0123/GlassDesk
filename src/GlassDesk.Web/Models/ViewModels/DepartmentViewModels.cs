@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 
@@ -42,6 +42,7 @@ public class DepartmentComplaintDetailViewModel
 
     public bool IsAckOverdue { get; set; }
     public bool IsResolutionOverdue { get; set; }
+    public ComplaintDelayRiskCardViewModel? DelayRiskCard { get; set; }
 
     // DSA Component D: Advisory Duplicate / Recurring Suggestions
     public List<DuplicateSuggestionViewModel> DuplicateSuggestions { get; set; } = new();

@@ -91,8 +91,8 @@
 
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
-        <div class="card" style="border-left: 4px solid #ef4444; margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
-            <span style="color: #f87171; font-weight: 600;">✕ Report Error:</span>
+        <div class="card" style="border-left: 4px solid var(--bad); margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
+            <span style="color: var(--bad); font-weight: 600;">✕ Report Error:</span>
             <span style="color: var(--text-primary); margin-left: 0.5rem;">@Model.ErrorMessage</span>
         </div>
     }

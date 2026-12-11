@@ -33,8 +33,8 @@
 
     @if (Model.HasSearched && !string.IsNullOrEmpty(Model.ErrorMessage))
     {
-        <div class="card" style="border-left: 4px solid #ef4444; padding: 1rem 1.25rem;">
-            <strong style="color: #f87171;">Notice:</strong>
+        <div class="card" style="border-left: 4px solid var(--bad); padding: 1rem 1.25rem;">
+            <strong style="color: var(--bad);">Notice:</strong>
             <span style="color: var(--text-primary); margin-left: 0.35rem;">@Model.ErrorMessage</span>
         </div>
     }

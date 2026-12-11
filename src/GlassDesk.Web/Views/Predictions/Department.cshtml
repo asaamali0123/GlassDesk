@@ -1,4 +1,4 @@
-@model GlassDesk.Web.Models.ViewModels.PredictiveDashboardViewModel
+﻿@model GlassDesk.Web.Models.ViewModels.PredictiveDashboardViewModel
 @using GlassDesk.Web.Models.ViewModels
 @{
     ViewData["Title"] = $"{Model.UserDepartmentName} - Predictive Department Outlook";
@@ -21,7 +21,7 @@
     </div>
 
     <!-- Advisory-Only Mandatory Governance Banner -->
-    <div class="card" style="margin-bottom: 1.25rem; border-left: 4px solid var(--brand-primary); background: rgba(59, 130, 246, 0.08); padding: 0.85rem 1.25rem; font-size: 0.85rem;">
+    <div class="card" style="margin-bottom: 1.25rem; border-left: 4px solid var(--brand-primary); background: var(--status-assigned-bg); padding: 0.85rem 1.25rem; font-size: 0.85rem;">
         <strong style="color: var(--brand-primary);">Advisory Estimate Only:</strong>
         <span style="color: var(--text-secondary); margin-left: 0.35rem;">
             Forecasts and risk estimates are advisory planning aids only. They never automatically modify official priority, department assignment, transfers, complaint status, closure, or reopening.
@@ -54,8 +54,8 @@
 
     @if (Model.IsServiceOffline)
     {
-        <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1.5rem; text-align: center;">
-            <h3 style="color: #fbbf24; margin-bottom: 0.45rem;">Python Predictive Service Offline</h3>
+        <div class="card" style="border-left: 4px solid var(--warn); background: var(--status-verification-bg); padding: 1.5rem; text-align: center;">
+            <h3 style="color: var(--warn); margin-bottom: 0.45rem;">Python Predictive Service Offline</h3>
             <p style="color: var(--text-secondary); max-width: 560px; margin: 0 auto;">
                 Could not reach Python FastAPI predictive endpoints. Operational queues and complaint workflows remain fully functional.
             </p>
@@ -98,8 +98,8 @@
 
             @if (!string.IsNullOrWhiteSpace(Model.DemandErrorMessage))
             {
-                <div class="card" style="border-left: 3px solid #ef4444; padding: 0.8rem; background: var(--bg-surface-elevated);">
-                    <strong style="color: #f87171;">Demand Forecast Unavailable:</strong> @Model.DemandErrorMessage
+                <div class="card" style="border-left: 3px solid var(--bad); padding: 0.8rem; background: var(--bg-surface-elevated);">
+                    <strong style="color: var(--bad);">Demand Forecast Unavailable:</strong> @Model.DemandErrorMessage
                 </div>
             }
             else if (Model.DemandForecast != null)
@@ -125,8 +125,8 @@
             <h3 style="margin-bottom: 0.25rem;">Department Performance Trajectory (@Model.HorizonPeriods-Period Statistical Baseline)</h3>
             @if (!string.IsNullOrWhiteSpace(Model.PerformanceErrorMessage))
             {
-                <div class="card" style="border-left: 3px solid #ef4444; padding: 0.8rem; background: var(--bg-surface-elevated); margin-top: 0.5rem;">
-                    <strong style="color: #f87171;">Performance Forecast Unavailable:</strong> @Model.PerformanceErrorMessage
+                <div class="card" style="border-left: 3px solid var(--bad); padding: 0.8rem; background: var(--bg-surface-elevated); margin-top: 0.5rem;">
+                    <strong style="color: var(--bad);">Performance Forecast Unavailable:</strong> @Model.PerformanceErrorMessage
                 </div>
             }
             else if (Model.DepartmentPerformance != null)
@@ -145,7 +145,7 @@
                     </div>
                 }
 
-                <table class="data-table" style="margin-top: 0;">
+                <table class="data-table" data-no-search="true" style="margin-top: 0;">
                     <thead>
                         <tr>
                             <th>Indicator</th>
@@ -228,7 +228,7 @@
                                 label: 'Upper Uncertainty (P90)',
                                 data: padHist.concat(fcPoints.map(p => p.uncertainty_available ? p.confidence_interval_p90 : null)),
                                 borderColor: 'rgba(96, 165, 250, 0.55)',
-                                backgroundColor: 'rgba(59, 130, 246, 0.14)',
+                                backgroundColor: 'var(--status-assigned-bg)',
                                 borderWidth: 1.25,
                                 borderDash: [4, 4],
                                 fill: '+1',
@@ -252,7 +252,7 @@
                             label: 'Forecasted Daily Complaints',
                             data: padHist.concat(fcPoints.map(p => p.predicted_complaint_count)),
                             borderColor: '#3b82f6',
-                            backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                            backgroundColor: 'var(--status-assigned-bg)',
                             borderWidth: 2.5,
                             fill: false,
                             tension: 0.25,
@@ -312,7 +312,7 @@
                                 {
                                     label: 'Already Overdue (Deadline Passed)',
                                     data: [@ov.OverdueLowCount, @ov.OverdueMediumCount, @ov.OverdueHighCount],
-                                    backgroundColor: ['rgba(16,185,129,0.35)', 'rgba(245,158,11,0.35)', 'rgba(239,68,68,0.45)'],
+                                    backgroundColor: ['var(--status-resolved-bg)', 'var(--status-verification-bg)', 'var(--status-critical-bg)'],
                                     borderColor: ['#10b981', '#f59e0b', '#ef4444'],
                                     borderWidth: 1.5
                                 }
