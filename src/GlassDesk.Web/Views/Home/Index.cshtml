@@ -4,66 +4,64 @@
     ViewData["Title"] = "Home - Civic Accountability Portal";
 }
 <!-- Hero Section -->
-<div style="text-align: center; padding: 3rem 1rem 2rem; max-width: 900px; margin: 0 auto;">
-    <div class="brand-mark" style="margin: 0 auto 1.25rem; width: 56px; height: 56px; font-size: 1.75rem; border-radius: var(--radius-md);">
-        GD
+<section class="hero full">
+  <div class="reveal">
+    <div class="logo">Glass<span>Desk</span></div>
+    <p class="lead">Your online one-window for civic complaints</p>
+    <h1>Every Concern,<br>Clear Progress</h1>
+    <p class="copy">Glass Desk is a <em>one-stop complaint platform</em> where citizens report problems, receive a public tracking ID and follow each step, <em>all in one place.</em></p>
+    <div class="ctas">
+@if (User.Identity?.IsAuthenticated != true || User.IsInRole("Citizen"))
+{
+    <a class="cta gold" asp-controller="Citizen" asp-action="Submit">File Complaint <b>↗</b></a>
+}
+else if (User.IsInRole("VerificationOfficer"))
+{
+    <a class="cta gold" asp-controller="Verification" asp-action="Queue">Verification Queue <b>↗</b></a>
+}
+else if (User.IsInRole("DepartmentOfficer"))
+{
+    <a class="cta gold" asp-controller="Department" asp-action="Queue">Department Tasks <b>↗</b></a>
+}
+else if (User.IsInRole("Supervisor"))
+{
+    <a class="cta gold" asp-controller="Supervisor" asp-action="Reviews">Review Disputes <b>↗</b></a>
+}
+      <a class="cta grey" href="#services">Explore Services <b>⌕</b></a>
     </div>
-    <h1 style="font-size: 2.75rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 0.75rem;">
-        Every Concern. <span style="background: linear-gradient(135deg, #3b82f6, #06b6d4); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Clear Progress.</span>
-    </h1>
-    <p style="font-size: 1.2rem; color: var(--text-secondary); max-width: 650px; margin: 0 auto 2rem;">
-        A transparent, accountable citizen complaint-management platform. Report civic concerns, receive an opaque public tracking ID, and follow verifiable progress.
-    </p>
-    <!-- Contextual Action Buttons -->
-    <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 2.5rem;">
-        @if (User.Identity?.IsAuthenticated == true)
-        {
-            @if (User.IsInRole("Citizen"))
-            {
-                <a asp-controller="Citizen" asp-action="Submit" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    + File New Complaint
-                </a>
-                <a asp-controller="Citizen" asp-action="MyComplaints" class="btn btn-secondary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    View My Complaints &rarr;
-                </a>
-            }
-            @if (User.IsInRole("VerificationOfficer"))
-            {
-                <a asp-controller="Verification" asp-action="Queue" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    Open Verification Queue &rarr;
-                </a>
-            }
-            @if (User.IsInRole("DepartmentOfficer"))
-            {
-                <a asp-controller="Department" asp-action="Queue" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    Open Department Tasks &rarr;
-                </a>
-            }
-            @if (User.IsInRole("Supervisor"))
-            {
-                <a asp-controller="Supervisor" asp-action="Reviews" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                    Review Disputes &amp; Reopenings &rarr;
-                </a>
-            }
-        }
-        else
-        {
-            <a asp-controller="Account" asp-action="Register" class="btn btn-primary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                Register Citizen Account
-            </a>
-            <a asp-controller="Account" asp-action="Login" class="btn btn-secondary" style="padding: 0.8rem 1.75rem; font-size: 1rem;">
-                Sign In to Portal &rarr;
-            </a>
-        }
-    </div>
-    <!-- Academic Disclaimer Banner -->
-    <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); text-align: left; padding: 0.85rem 1.25rem; font-size: 0.85rem; max-width: 760px; margin: 0 auto;">
-        <strong style="color: #fbbf24;">⚠️ Academic System Notice:</strong>
-        <span style="color: var(--text-secondary); margin-left: 0.35rem;">
-            Glass Desk is a university software prototype and does not represent an operating government department. Do not submit real life-safety emergencies.
-        </span>
-    </div>
-</div>
+  </div>
+  <div class="scene" data-tilt>
+    <div class="swoosh"></div>
+    <div class="ring"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6M12 8l4 4-6 8-6-6z"/></svg></i><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/></svg></i><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></i><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-5 9 5-9 5zM7 13v5c3 2 7 2 10 0v-5"/></svg></i><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L4 21M16 3l4 18M12 5v3M12 11v3M12 17v3"/></svg></i></div>
+    <div class="chip c1">✓ Verified</div><div class="chip c2">⟳ In progress</div><div class="chip c3">★ Resolved</div>
+  </div>
+</section>
+<section id="services" class="services">
+  <h2 class="reveal"><b>Explore</b> Available Services</h2>
+  <p>Choose a category below and <strong>report online</strong>, then <strong>track every step</strong>.</p>
+  <input type="search" id="serviceSearch" class="form-control" placeholder="⌕  Search services..." aria-label="Search services" />
+  <div class="grid">
+<a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6M12 8l4 4-6 8-6-6z"/></svg></i><h3>Cleanliness &amp; Parks</h3><span>Cleaning, dumping, parks</span></a>
+<a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/></svg></i><h3>Water &amp; Sewerage</h3><span>Leaks, overflow, supply</span></a>
+<a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></i><h3>Public Health</h3><span>Clinics, pests, waste</span></a>
+<a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-5 9 5-9 5zM7 13v5c3 2 7 2 10 0v-5"/></svg></i><h3>Schools</h3><span>Damage, safety</span></a>
+<a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L4 21M16 3l4 18M12 5v3M12 11v3M12 17v3"/></svg></i><h3>Roads &amp; Traffic</h3><span>Potholes, signals, signs</span></a>
+  </div>
+</section>
+<section class="show full">
+  <div class="reveal">
+    <h2>Complaint Tracking</h2>
+    <h3>now on Glass Desk</h3>
+    <p>Submit complaints, track their status and confirm the result from one account.</p>
+    <ul class="ticks"><li>File a complaint online</li><li>Track progress step by step</li><li>Confirm or dispute the resolution</li></ul>
+    <a class="cta gold" asp-controller="Citizen" asp-action="MyComplaints">Track Complaint <b>↗</b></a>
+  </div>
+  <div class="device reveal" data-tilt>
+    <div class="screen"><strong>My Complaints</strong><u></u><u></u><u></u><u></u></div>
+    <div class="base"></div>
+    <div class="pill p1">SUBMITTED</div><div class="pill p2">ASSIGNED</div><div class="pill p3">RESOLVED</div>
+  </div>
+</section>
 <!-- Privacy-Safe Public Accountability Aggregate Metrics -->
 <div class="card" style="margin-top: 1.5rem;">
     <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
@@ -95,36 +93,5 @@
                 }
             </div>
         </div>
-    </div>
-</div>
-<!-- Architecture & Workflow Pillars Grid -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; margin-top: 2rem;">
-    <div class="card">
-        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">📋</div>
-        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Report &amp; Track</h3>
-        <p style="font-size: 0.9rem; margin-bottom: 0;">
-            Citizens file issues under predefined municipal categories with approximate locality, instantly receiving a unique public reference ID.
-        </p>
-    </div>
-    <div class="card">
-        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">🛡️</div>
-        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Verified Triage</h3>
-        <p style="font-size: 0.9rem; margin-bottom: 0;">
-            Dedicated Verification Officers evaluate reports, set official priority (Critical to Low) with mandatory justification, and route work.
-        </p>
-    </div>
-    <div class="card">
-        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">⏱️</div>
-        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Audit Timeline</h3>
-        <p style="font-size: 0.9rem; margin-bottom: 0;">
-            Every status transition is immutably appended to a chronological timeline recording actor identities, roles, and timestamps.
-        </p>
-    </div>
-    <div class="card">
-        <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">🔒</div>
-        <h3 style="font-size: 1.15rem; margin-bottom: 0.5rem;">Privacy &amp; Isolation</h3>
-        <p style="font-size: 0.9rem; margin-bottom: 0;">
-            Server-side role isolation ensures citizens view only their own records, while public transparency preserves personal anonymity.
-        </p>
     </div>
 </div>

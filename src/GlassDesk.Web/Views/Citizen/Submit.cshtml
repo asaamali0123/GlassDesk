@@ -6,7 +6,7 @@
 <div style="max-width: 760px; margin: 1.5rem auto;">
     <!-- Academic & Safety Disclaimer -->
     <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1rem 1.25rem; margin-bottom: 1.5rem; font-size: 0.85rem;">
-        <strong style="color: #fbbf24;">⚠️ Academic Prototype Notice:</strong>
+        <strong style="color: var(--warn);">⚠️ Academic Prototype Notice:</strong>
         <span style="color: var(--text-secondary); margin-left: 0.35rem;">
             Glass Desk is a university software engineering prototype. This portal does <strong>not</strong> dispatch emergency services (Police, Fire, Ambulance). For immediate life-safety emergencies, contact local emergency dispatch.
         </span>
@@ -21,7 +21,7 @@
         <form asp-action="Submit" method="post" enctype="multipart/form-data" novalidate>
             @Html.AntiForgeryToken()
 
-            <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+            <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: var(--bad);"></div>
 
             <div class="form-group">
                 <label asp-for="Title" class="form-label"></label>

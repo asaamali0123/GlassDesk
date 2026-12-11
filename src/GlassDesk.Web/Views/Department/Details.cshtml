@@ -194,7 +194,7 @@
                 <input type="hidden" asp-for="ProgressModel.ComplaintId" value="@Model.Complaint.Id" />
                 <input type="hidden" asp-for="ProgressModel.PublicComplaintId" value="@Model.Complaint.PublicComplaintId" />
 
-                <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+                <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: var(--bad);"></div>
 
                 <div class="form-group">
                     <label asp-for="ProgressModel.PublicSummary" class="form-label"></label>
@@ -373,7 +373,7 @@
                     Submitting a resolution transitions status from <strong>InProgress</strong> to <strong>AwaitingCitizenReview</strong> and starts the 7-calendar-day citizen review period.
                     @if (!Model.HasValidResolutionEvidence)
                     {
-                        <span style="color: #fbbf24; display: block; margin-top: 0.35rem;">
+                        <span style="color: var(--warn); display: block; margin-top: 0.35rem;">
                             ⚠️ Upload at least one <strong>Resolution Evidence</strong> file above before submitting resolution.
                         </span>
                     }
@@ -484,7 +484,7 @@
                         @if (!string.IsNullOrEmpty(action.InternalNotes))
                         {
                             <div style="margin-top: 0.4rem; padding: 0.4rem 0.75rem; background: rgba(245, 158, 11, 0.08); border-left: 3px solid #f59e0b; border-radius: var(--radius-sm); font-size: 0.8rem;">
-                                <strong style="color: #fbbf24;">🔒 Staff Internal Note:</strong>
+                                <strong style="color: var(--warn);">🔒 Staff Internal Note:</strong>
                                 <span style="color: var(--text-primary); margin-left: 0.35rem;">@action.InternalNotes</span>
                             </div>
                         }
