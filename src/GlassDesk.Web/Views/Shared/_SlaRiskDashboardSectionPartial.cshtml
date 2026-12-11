@@ -1,0 +1,140 @@
+@model GlassDesk.Web.Models.ViewModels.PredictiveDashboardViewModel
+
+<div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem;">
+        <div>
+            <h3 style="margin-bottom: 0.2rem;">
+                SLA / Due-Date Breach Risk &amp; Active Watchlist (@Model.SelectedDepartmentName)
+            </h3>
+            @if (Model.DelayRiskOverview != null)
+            {
+                var ov = Model.DelayRiskOverview;
+                <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+                    Provenance: <span class="badge @(ov.Provenance == "synthetic" ? "badge-critical" : "badge-resolved")">@ov.Provenance</span> &bull;
+                    Model: <strong style="color: var(--text-secondary);">@(string.IsNullOrWhiteSpace(ov.ModelName) ? "Priority-Heuristic / Calibrated Classifier" : $"{ov.ModelName} v{ov.ModelVersion}")</strong> &bull;
+                    Evaluated: <strong style="color: var(--text-secondary);">@ov.EvaluatedCount / @ov.TotalActiveInScopeCount active</strong>
+                    @if (ov.GeneratedAtUtc.HasValue)
+                    {
+                        <text>&bull; Generated: @ov.GeneratedAtUtc.Value.ToString("MMM dd, yyyy HH:mm") UTC</text>
+                    }
+                </div>
+            }
+        </div>
+        <span class="badge badge-verification" style="font-size: 0.75rem;">
+            Advisory Future Risk &ne; Confirmed Breach
+        </span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.DelayRiskErrorMessage))
+    {
+        <div class="card" style="border-left: 3px solid #ef4444; padding: 0.8rem; background: var(--bg-surface-elevated);">
+            <strong style="color: #f87171;">SLA Delay-Risk Unavailable:</strong> @Model.DelayRiskErrorMessage
+        </div>
+    }
+    else if (Model.DelayRiskOverview == null || Model.DelayRiskOverview.TotalActiveInScopeCount == 0)
+    {
+        <div style="padding: 1rem; background: var(--bg-surface-elevated); border-radius: 8px; color: var(--text-muted); font-size: 0.88rem;">
+            No active pre-resolution complaints (VerifiedAssigned, Transferred, InProgress, Reopened) currently match <strong>@Model.SelectedDepartmentName</strong>.
+        </div>
+    }
+    else
+    {
+        var ov = Model.DelayRiskOverview;
+        <!-- Separate Predicted Breach Risk vs Already Overdue State KPIs -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 0.75rem; margin-bottom: 1rem;">
+            <div class="card" style="padding: 0.85rem; background: var(--bg-surface-elevated); border-left: 3px solid #f59e0b;">
+                <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">Predicted At-Risk (Not Overdue)</div>
+                <div style="font-size: 1.5rem; font-weight: 800; color: #fbbf24;">@ov.PredictedAtRiskBeforeDeadlineCount</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">Medium/High before SLA deadline</div>
+            </div>
+            <div class="card" style="padding: 0.85rem; background: var(--bg-surface-elevated); border-left: 3px solid #ef4444;">
+                <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">Already Overdue (Breached)</div>
+                <div style="font-size: 1.5rem; font-weight: 800; color: #f87171;">@ov.AlreadyOverdueCount</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">Resolution SLA deadline elapsed</div>
+            </div>
+            <div class="card" style="padding: 0.85rem; background: var(--bg-surface-elevated); border-left: 3px solid #dc2626;">
+                <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">High Risk (&ge;70%)</div>
+                <div style="font-size: 1.5rem; font-weight: 800; color: #f87171;">@ov.HighRiskCount</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">@ov.BeforeDeadlineHighCount pre-deadline / @ov.OverdueHighCount overdue</div>
+            </div>
+            <div class="card" style="padding: 0.85rem; background: var(--bg-surface-elevated); border-left: 3px solid #eab308;">
+                <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">Medium Risk (35-&lt;70%)</div>
+                <div style="font-size: 1.5rem; font-weight: 800; color: #fbbf24;">@ov.MediumRiskCount</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">@ov.BeforeDeadlineMediumCount pre-deadline / @ov.OverdueMediumCount overdue</div>
+            </div>
+            <div class="card" style="padding: 0.85rem; background: var(--bg-surface-elevated); border-left: 3px solid #10b981;">
+                <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">Low Risk (&lt;35%)</div>
+                <div style="font-size: 1.5rem; font-weight: 800; color: #34d399;">@ov.LowRiskCount</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">@ov.BeforeDeadlineLowCount pre-deadline / @ov.OverdueLowCount overdue</div>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1.25rem; align-items: start;">
+            <div>
+                <h4 style="font-size: 0.92rem; margin-bottom: 0.5rem;">Risk Tier Distribution: Pre-Deadline vs. Already Overdue</h4>
+                <div style="position: relative; height: 240px; width: 100%;">
+                    <canvas id="slaDelayRiskChart"></canvas>
+                </div>
+            </div>
+
+            <div style="overflow-x: auto;">
+                <h4 style="font-size: 0.92rem; margin-bottom: 0.5rem;">Active Complaints SLA Watchlist (Top @ov.ActiveRiskRows.Count)</h4>
+                <table class="data-table" style="margin-top: 0; font-size: 0.82rem;">
+                    <thead>
+                        <tr>
+                            <th>Complaint ID</th>
+                            <th>Department / Area</th>
+                            <th>SLA Deadline (UTC)</th>
+                            <th>Deadline State</th>
+                            <th>Advisory Risk</th>
+                            <th>Key Drivers</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in ov.ActiveRiskRows)
+                        {
+                            var riskBadge = row.RiskTier == "High" ? "badge-critical" : (row.RiskTier == "Medium" ? "badge-verification" : "badge-resolved");
+                            var timeBadge = row.IsAlreadyOverdue ? "badge-critical" : "badge-assigned";
+                            <tr>
+                                <td style="white-space: nowrap;">
+                                    @if (!string.IsNullOrEmpty(row.DetailController))
+                                    {
+                                        <a asp-controller="@row.DetailController" asp-action="Details" asp-route-id="@row.PublicComplaintId" style="font-weight: 700;">
+                                            @row.PublicComplaintId
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <strong>@row.PublicComplaintId</strong>
+                                    }
+                                    <div style="font-size: 0.72rem; color: var(--text-muted);">@row.StatusLabel &bull; @row.OfficialPriorityLabel</div>
+                                </td>
+                                <td>
+                                    <div style="font-weight: 600;">@row.DepartmentName</div>
+                                    <div style="font-size: 0.74rem; color: var(--text-muted);">@row.ApproximateArea</div>
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    @(row.ResolutionSlaDeadlineUtc.HasValue ? row.ResolutionSlaDeadlineUtc.Value.ToString("MMM dd HH:mm") : "N/A")
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <span class="badge @timeBadge">@(row.IsAlreadyOverdue ? "Overdue" : "Active")</span>
+                                    <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.15rem;">@row.TimeStateLabel</div>
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <span class="badge @riskBadge">@row.DisplayBadge</span>
+                                </td>
+                                <td style="max-width: 240px; font-size: 0.76rem; color: var(--text-secondary);">
+                                    @string.Join(" | ", row.ContributingFactors)
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div style="margin-top: 0.85rem; padding: 0.5rem 0.75rem; background: rgba(245, 158, 11, 0.08); border-radius: 6px; font-size: 0.78rem; color: var(--text-secondary);">
+            <strong style="color: #fbbf24;">Advisory Distinction:</strong> @ov.Limitations Thresholds: @ov.ThresholdPolicy. Readiness: @ov.ReadinessStatus.
+        </div>
+    }
+</div>

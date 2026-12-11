@@ -1,0 +1,61 @@
+{
+  "provenance": {
+    "dataset_type": "synthetic",
+    "dataset_version": "2.0.0",
+    "generator_version": "1.0.0",
+    "model_name": "hotspot_forecaster",
+    "model_version": "1.0.0",
+    "feature_schema_version": "1.0.0",
+    "training_timestamp_utc": "2026-12-10T17:50:52.816161Z",
+    "training_sample_count": 2546,
+    "checksum_sha256": "8401d166f8dc5aaabe8b4426bbf559316a864193c55c130bb0cb0bf136a67a17"
+  },
+  "algorithm_name": "HistGradientBoostingRegressor(loss='poisson')",
+  "hyperparameters": {
+    "loss": "poisson",
+    "max_iter": 100,
+    "random_state": 42
+  },
+  "feature_names": [
+    "area_Cantt Area",
+    "area_DHA Phase 5",
+    "area_Garden Town",
+    "area_Gulberg III",
+    "area_Iqbal Town",
+    "area_Johar Town",
+    "area_Model Town",
+    "area_Samanabad",
+    "area_Shadman",
+    "area_Shahdara",
+    "area_Township",
+    "area_Wapda Town",
+    "cat_syn_cat_01",
+    "cat_syn_cat_02",
+    "cat_syn_cat_03",
+    "cat_syn_cat_04",
+    "cat_syn_cat_05",
+    "cat_syn_cat_06",
+    "cat_syn_cat_07",
+    "cat_syn_cat_08",
+    "cat_syn_cat_09",
+    "cat_syn_cat_10",
+    "cat_syn_cat_11",
+    "cat_syn_cat_12",
+    "cat_syn_cat_13",
+    "cat_syn_cat_14"
+  ],
+  "target_name": "weekly_locality_complaint_count",
+  "metrics": {
+    "metric_name": "top_3_precision",
+    "primary_metric_value": 0.0625,
+    "baseline_metric_value": 0.5,
+    "is_better_than_baseline": false,
+    "additional_metrics": {
+      "mae": 0.5259,
+      "baseline_mae": 0.5364
+    },
+    "evaluation_sample_count": 1092
+  },
+  "is_advisory_only": true,
+  "disclaimer": "Top approximate localities by complaint density; buckets with <5 cases are suppressed."
+}

@@ -1,0 +1,568 @@
+@model GlassDesk.Web.Models.ViewModels.PredictiveDashboardViewModel
+@using GlassDesk.Web.Models.ViewModels
+@{
+    ViewData["Title"] = Model.IsAdmin ? "Administrator Predictive Intelligence" : "Supervisor Predictive Oversight";
+    var isSynthetic = string.Equals(Model.Dataset, "synthetic", StringComparison.OrdinalIgnoreCase);
+}
+
+<div style="margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
+                @(Model.IsAdmin ? "Administrator Predictive Suite" : "Supervisor Predictive Oversight") &bull; @Model.SelectedDepartmentName
+            </span>
+            <h2>Predictive Analytics &amp; Forecasting (Module 5)</h2>
+            <p style="margin-bottom: 0;">Advisory demand forecasts, SLA delay-risk watchlist, department performance projections, and privacy-suppressed (k &ge; 5) hotspot forecasts.</p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <a asp-controller="Analytics" asp-action="Index" asp-route-dataset="@Model.Dataset" class="btn btn-secondary">
+                &larr; Descriptive Analytics
+            </a>
+        </div>
+    </div>
+
+    <!-- Advisory-Only Mandatory Governance Banner -->
+    <div class="card" style="margin-bottom: 1rem; border-left: 4px solid var(--brand-primary); background: rgba(59, 130, 246, 0.08); padding: 0.85rem 1.25rem; font-size: 0.86rem;">
+        <strong style="color: var(--brand-primary);">Advisory Intelligence Notice:</strong>
+        <span style="color: var(--text-secondary); margin-left: 0.35rem;">
+            Forecasts are statistical or ML advisory estimates with uncertainty intervals. Predictions never automatically alter official priority, assignment, transfers, complaint status, closure, or reopening.
+        </span>
+    </div>
+
+    @if (isSynthetic)
+    {
+        <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.1); margin-bottom: 1rem; padding: 0.85rem 1.25rem; font-size: 0.86rem;">
+            <strong style="color: #fbbf24;">SYNTHETIC BENCHMARK MODE (provenance=synthetic):</strong>
+            <span style="margin-left: 0.35rem; color: var(--text-secondary);">
+                Trained on the 5,000-record v2 curated synthetic dataset for pipeline and uncertainty demonstration. Do not cite as real municipal ground truth.
+            </span>
+        </div>
+    }
+
+    <!-- Filters Toolbar -->
+    <div class="card" style="margin-bottom: 1.5rem; padding: 1.15rem 1.25rem;">
+        <form asp-action="Index" method="get" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.9rem; align-items: end;">
+            @if (Model.CanSelectDataset)
+            {
+                <div>
+                    <label class="form-label" for="dataset">Dataset Provenance</label>
+                    <select id="dataset" name="dataset" class="form-select">
+                        <option value="real" selected="@(!isSynthetic)">Real Operational Baseline</option>
+                        <option value="synthetic" selected="@isSynthetic">Synthetic Benchmark (v2, 5,000 rows)</option>
+                    </select>
+                </div>
+            }
+
+            <div>
+                <label class="form-label" for="horizonDays">Demand Horizon (Days)</label>
+                <input id="horizonDays" type="number" name="horizonDays" min="1" max="90" value="@Model.HorizonDays" class="form-control" />
+            </div>
+
+            <div>
+                <label class="form-label" for="horizonPeriods">Perf Horizon (Months)</label>
+                <input id="horizonPeriods" type="number" name="horizonPeriods" min="1" max="6" value="@Model.HorizonPeriods" class="form-control" />
+            </div>
+
+            <div>
+                <label class="form-label" for="horizonWeeks">Hotspot Window (Weeks)</label>
+                <input id="horizonWeeks" type="number" name="horizonWeeks" min="1" max="8" value="@Model.HorizonWeeks" class="form-control" />
+            </div>
+
+            <div>
+                <label class="form-label" for="topK">Top Hotspots (k)</label>
+                <input id="topK" type="number" name="topK" min="1" max="10" value="@Model.TopK" class="form-control" />
+            </div>
+
+            <div>
+                <label class="form-label" for="departmentId">Department Scope</label>
+                <select id="departmentId" name="departmentId" asp-items="Model.DepartmentOptions" class="form-select">
+                    <option value="">All 5 Departments</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label" for="categoryId">Category Scope</label>
+                <select id="categoryId" name="categoryId" asp-items="Model.CategoryOptions" class="form-select">
+                    <option value="">All Categories</option>
+                </select>
+            </div>
+
+            <div style="display: flex; gap: 0.5rem;">
+                <button type="submit" class="btn btn-primary">Apply Filters</button>
+                <a asp-action="Index" asp-route-dataset="@Model.Dataset" class="btn btn-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    @if (Model.IsServiceOffline)
+    {
+        <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1.5rem; text-align: center;">
+            <h3 style="color: #fbbf24; margin-bottom: 0.45rem;">Python Predictive Service Offline</h3>
+            <p style="color: var(--text-secondary); max-width: 580px; margin: 0 auto;">
+                Could not reach Python FastAPI predictive endpoints. Verify the IDS microservice is running and <code>IdsAnalyticsClientSettings:ApiKey</code> is configured.
+            </p>
+        </div>
+    }
+    else
+    {
+        <!-- 1. Future Complaint Demand Forecasting -->
+        <div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem;">
+                <div>
+                    <h3 style="margin-bottom: 0.2rem;">1. Complaint Demand Forecast &mdash; @Model.SelectedDepartmentName (@Model.HorizonDays Days)</h3>
+                    @if (Model.DemandForecast != null)
+                    {
+                        var d = Model.DemandForecast;
+                        <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+                            Provenance: <span class="badge @(d.Provenance == "synthetic" ? "badge-critical" : "badge-resolved")">@d.Provenance</span> &bull;
+                            Model: <strong style="color: var(--text-secondary);">@d.ModelName v@d.ModelVersion</strong> (ds v@d.DatasetVersion) &bull;
+                            Readiness: <strong style="color: var(--text-secondary);">@d.ReadinessStatus</strong> &bull;
+                            Generated: @d.GeneratedAtUtc.ToString("MMM dd, yyyy HH:mm") UTC
+                        </div>
+                    }
+                </div>
+                @if (Model.DemandForecast != null)
+                {
+                    var projectedTotal = PredictiveDashboardViewModel.GetDisplayedDemandTotal(Model.DemandForecast);
+                    <div style="text-align: right;">
+                        <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">@($"{Model.HorizonDays}-Day Projected Total")</div>
+                        <div style="font-size: 1.75rem; font-weight: 800; color: var(--brand-primary);">
+                            @projectedTotal.ToString("F1")
+                        </div>
+                        <div style="font-size: 0.74rem; color: var(--text-muted);">
+                            Sum of @Model.DemandForecast.DailyForecasts.Count daily forecasts
+                            @if (Model.DemandForecast.EvaluationWape.HasValue)
+                            {
+                                <text>&bull; Holdout WAPE: @((Model.DemandForecast.EvaluationWape.Value * 100).ToString("F1"))%</text>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Model.DemandErrorMessage))
+            {
+                <div class="card" style="border-left: 3px solid #ef4444; padding: 0.8rem; background: var(--bg-surface-elevated);">
+                    <strong style="color: #f87171;">Demand Forecast Error:</strong> @Model.DemandErrorMessage
+                </div>
+            }
+            else if (Model.DemandForecast != null)
+            {
+                <div style="position: relative; height: 290px; width: 100%; margin-bottom: 0.85rem;">
+                    <canvas id="demandForecastChart"></canvas>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-secondary); padding: 0.55rem 0.75rem; background: var(--bg-surface-elevated); border-radius: 6px;">
+                    <strong>Limitations &amp; Uncertainty:</strong> @Model.DemandForecast.Limitations
+                    @if (Model.DemandForecast.DailyForecasts.Any(p => !p.UncertaintyAvailable))
+                    {
+                        <text> Uncertainty bands are omitted when insufficient historical variance is available for this filter.</text>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- 2. Active SLA / Due-Date Breach Risk & Watchlist -->
+        <partial name="_SlaRiskDashboardSectionPartial" model="Model" />
+
+        <!-- 3. Department Performance & 4. Hotspots Grid -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+            <!-- 3. Department Performance Forecast -->
+            <div class="card" style="padding: 1.25rem; overflow-x: auto;">
+                <h3 style="margin-bottom: 0.25rem;">3. Department Performance Trajectory &mdash; @Model.SelectedDepartmentName (@Model.HorizonPeriods-Period)</h3>
+                @if (!string.IsNullOrWhiteSpace(Model.PerformanceErrorMessage))
+                {
+                    <div class="card" style="border-left: 3px solid #ef4444; padding: 0.8rem; background: var(--bg-surface-elevated); margin-top: 0.5rem;">
+                        <strong style="color: #f87171;">Performance Forecast Error:</strong> @Model.PerformanceErrorMessage
+                    </div>
+                }
+                else if (Model.DepartmentPerformance != null)
+                {
+                    var perf = Model.DepartmentPerformance;
+                    <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.75rem; line-height: 1.5;">
+                        Provenance: <span class="badge @(perf.Provenance == "synthetic" ? "badge-critical" : "badge-resolved")">@perf.Provenance</span> &bull;
+                        Model: <strong style="color: var(--text-secondary);">@perf.ModelName v@perf.ModelVersion</strong> (ds v@perf.DatasetVersion) &bull;
+                        @(perf.IsMlTrained ? "ML Model" : "Statistical Baseline") &bull;
+                        @if (perf.EvaluationMase.HasValue)
+                        {
+                            <text>MASE @perf.EvaluationMase.Value.ToString("F2") &bull; </text>
+                        }
+                        Generated: @perf.GeneratedAtUtc.ToString("MMM dd, yyyy HH:mm") UTC
+                    </div>
+
+                    @if (perf.MetricForecasts.Any(m => m.Unit == "%" && m.ForecastedValue.HasValue))
+                    {
+                        <div style="position: relative; height: 220px; width: 100%; margin-bottom: 1rem;">
+                            <canvas id="deptPerfIndicatorsChart"></canvas>
+                        </div>
+                    }
+
+                    @if (perf.DepartmentComparisons.Count > 1)
+                    {
+                        <h4 style="font-size: 0.9rem; margin: 0.75rem 0 0.45rem;">Cross-Department Projected Comparison (%)</h4>
+                        <div style="position: relative; height: 220px; width: 100%; margin-bottom: 1rem;">
+                            <canvas id="deptComparisonChart"></canvas>
+                        </div>
+                    }
+
+                    <table class="data-table" style="margin-top: 0;">
+                        <thead>
+                            <tr>
+                                <th>Indicator</th>
+                                <th style="text-align: right;">Last Observed</th>
+                                <th style="text-align: right;">Projected</th>
+                                <th>Trend</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var m in perf.MetricForecasts)
+                            {
+                                var trendBadge = m.TrendDirection == "improving"
+                                    ? "badge-resolved"
+                                    : (m.TrendDirection == "declining"
+                                        ? "badge-critical"
+                                        : (m.TrendDirection == "insufficient_data" ? "badge-verification" : "badge-assigned"));
+                                <tr>
+                                    <td><strong>@m.MetricLabel</strong></td>
+                                    <td style="text-align: right; white-space: nowrap;">@PredictiveDashboardViewModel.FormatPerformanceMetricValue(m.HistoricalLastValue, m.Unit)</td>
+                                    <td style="text-align: right; white-space: nowrap;">@PredictiveDashboardViewModel.FormatPerformanceMetricValue(m.ForecastedValue, m.Unit)</td>
+                                    <td><span class="badge @trendBadge">@m.TrendDirection</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+
+                    <div style="margin-top: 0.75rem; font-size: 0.78rem; color: var(--text-secondary); padding: 0.5rem 0.7rem; background: var(--bg-surface-elevated); border-radius: 6px;">
+                        <strong>Readiness &amp; Limitations:</strong> @perf.ReadinessStatus &mdash; @perf.Limitations
+                    </div>
+                }
+            </div>
+
+            <!-- 4. Approximate-Area Hotspot Forecast -->
+            <div class="card" style="padding: 1.25rem; overflow-x: auto;">
+                <h3 style="margin-bottom: 0.25rem;">4. Locality Hotspot Forecast &mdash; @Model.SelectedDepartmentName (@Model.HorizonWeeks Weeks, Top-@Model.TopK)</h3>
+                @if (!string.IsNullOrWhiteSpace(Model.HotspotErrorMessage))
+                {
+                    <div class="card" style="border-left: 3px solid #ef4444; padding: 0.8rem; background: var(--bg-surface-elevated); margin-top: 0.5rem;">
+                        <strong style="color: #f87171;">Hotspot Forecast Error:</strong> @Model.HotspotErrorMessage
+                    </div>
+                }
+                else if (Model.HotspotForecast != null)
+                {
+                    var hs = Model.HotspotForecast;
+                    <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.75rem; line-height: 1.5;">
+                        Provenance: <span class="badge @(hs.Provenance == "synthetic" ? "badge-critical" : "badge-resolved")">@hs.Provenance</span> &bull;
+                        Model: <strong style="color: var(--text-secondary);">@hs.ModelName v@hs.ModelVersion</strong> (ds v@hs.DatasetVersion) &bull;
+                        Suppressed Areas (&lt;5 cases): <strong>@hs.SuppressedLocalitiesCount</strong> &bull;
+                        @if (hs.EvaluationTopKPrecision.HasValue)
+                        {
+                            <text>Top-K Precision @((hs.EvaluationTopKPrecision.Value * 100).ToString("F1"))% &bull; </text>
+                        }
+                        Generated: @hs.GeneratedAtUtc.ToString("MMM dd, yyyy HH:mm") UTC
+                    </div>
+
+                    @if (hs.TopHotspots.Count == 0)
+                    {
+                        <p style="color: var(--text-muted); padding: 1rem; background: var(--bg-surface-elevated); border-radius: 6px;">
+                            No approximate areas met the minimum k &ge; 5 privacy threshold for this filter and horizon (@hs.SuppressedLocalitiesCount suppressed).
+                        </p>
+                    }
+                    else
+                    {
+                        <div style="position: relative; height: 230px; width: 100%; margin-bottom: 1rem;">
+                            <canvas id="hotspotForecastChart"></canvas>
+                        </div>
+
+                        <table class="data-table" style="margin-top: 0;">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Approximate Area</th>
+                                    <th style="text-align: right;">Forecasted</th>
+                                    <th style="text-align: right;">Baseline</th>
+                                    <th>Density Tier</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var spot in hs.TopHotspots)
+                                {
+                                    var tierClass = spot.DensityTier == "High" ? "badge-critical" : (spot.DensityTier == "Medium" ? "badge-verification" : "badge-resolved");
+                                    <tr>
+                                        <td><strong>#@spot.Rank</strong></td>
+                                        <td>@spot.ApproximateArea</td>
+                                        <td style="text-align: right; font-weight: 700;">@spot.ForecastedComplaintCount.ToString("F1")</td>
+                                        <td style="text-align: right; color: var(--text-muted);">@spot.BaselineCount.ToString("F1")</td>
+                                        <td><span class="badge @tierClass">@spot.DensityTier</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    <div style="margin-top: 0.75rem; font-size: 0.78rem; color: var(--text-secondary); padding: 0.5rem 0.7rem; background: var(--bg-surface-elevated); border-radius: 6px;">
+                        <strong>Privacy Guardrail &amp; Limitations:</strong> @hs.ReadinessStatus &mdash; @hs.Limitations
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<script src="~/lib/chartjs/chart.umd.min.js"></script>
+<script>
+    (function () {
+        function initAllPredictiveCharts() {
+            if (typeof Chart === 'undefined') {
+                setTimeout(initAllPredictiveCharts, 150);
+                return;
+            }
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const textColor = isDark ? '#cbd5e1' : '#334155';
+            const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
+
+            // 1. Demand Forecast Chart (Historical + Daily Forecast + Baseline + Conditional P10/P90)
+            const demandEl = document.getElementById('demandForecastChart');
+            @if (Model.DemandForecast != null && Model.DemandForecast.DailyForecasts.Count > 0)
+            {
+                <text>
+                if (demandEl) {
+                    const histPoints = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DemandForecast.HistoricalDaily));
+                    const fcPoints = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DemandForecast.DailyForecasts));
+                    const labels = histPoints.map(h => h.date_utc).concat(fcPoints.map(p => p.date_utc));
+                    const padHist = new Array(histPoints.length).fill(null);
+                    const padFc = new Array(fcPoints.length).fill(null);
+
+                    const hasUncertainty = fcPoints.some(p =>
+                        p.uncertainty_available === true &&
+                        p.confidence_interval_p10 !== null &&
+                        p.confidence_interval_p10 !== undefined &&
+                        p.confidence_interval_p90 !== null &&
+                        p.confidence_interval_p90 !== undefined);
+
+                    const datasets = [];
+                    if (histPoints.length > 0) {
+                        datasets.push({
+                            label: 'Historical Daily Complaints',
+                            data: histPoints.map(h => h.actual_complaint_count).concat(padFc),
+                            borderColor: '#64748b',
+                            backgroundColor: 'rgba(100, 116, 139, 0.15)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.2,
+                            pointRadius: 1.5
+                        });
+                    }
+                    if (hasUncertainty) {
+                        datasets.push(
+                            {
+                                label: 'Upper Uncertainty (P90)',
+                                data: padHist.concat(fcPoints.map(p => p.uncertainty_available ? p.confidence_interval_p90 : null)),
+                                borderColor: 'rgba(96, 165, 250, 0.55)',
+                                backgroundColor: 'rgba(59, 130, 246, 0.14)',
+                                borderWidth: 1.25,
+                                borderDash: [4, 4],
+                                fill: '+1',
+                                tension: 0.2,
+                                pointRadius: 0
+                            },
+                            {
+                                label: 'Lower Uncertainty (P10)',
+                                data: padHist.concat(fcPoints.map(p => p.uncertainty_available ? p.confidence_interval_p10 : null)),
+                                borderColor: 'rgba(96, 165, 250, 0.55)',
+                                borderWidth: 1.25,
+                                borderDash: [4, 4],
+                                fill: false,
+                                tension: 0.2,
+                                pointRadius: 0
+                            }
+                        );
+                    }
+                    datasets.push(
+                        {
+                            label: 'Forecasted Daily Complaints',
+                            data: padHist.concat(fcPoints.map(p => p.predicted_complaint_count)),
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                            borderWidth: 2.5,
+                            fill: false,
+                            tension: 0.25,
+                            pointRadius: 2
+                        },
+                        {
+                            label: 'Baseline Moving Average',
+                            data: padHist.concat(fcPoints.map(p => p.baseline_complaint_count)),
+                            borderColor: '#f59e0b',
+                            borderWidth: 2,
+                            borderDash: [6, 4],
+                            fill: false,
+                            tension: 0.2,
+                            pointRadius: 0
+                        }
+                    );
+
+                    new Chart(demandEl.getContext('2d'), {
+                        type: 'line',
+                        data: { labels: labels, datasets: datasets },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: { mode: 'index', intersect: false },
+                            scales: {
+                                x: { ticks: { color: textColor, maxTicksLimit: 12 }, grid: { color: gridColor } },
+                                y: {
+                                    ticks: { color: textColor },
+                                    grid: { color: gridColor },
+                                    beginAtZero: true,
+                                    title: { display: true, text: 'Complaints / Day', color: textColor }
+                                }
+                            },
+                            plugins: { legend: { position: 'top', labels: { color: textColor, padding: 12, boxWidth: 16 } } }
+                        }
+                    });
+                }
+                </text>
+            }
+
+            // 2. SLA Delay-Risk Distribution Chart
+            const delayEl = document.getElementById('slaDelayRiskChart');
+            @if (Model.DelayRiskOverview != null && Model.DelayRiskOverview.EvaluatedCount > 0)
+            {
+                var ov = Model.DelayRiskOverview;
+                <text>
+                if (delayEl) {
+                    new Chart(delayEl.getContext('2d'), {
+                        type: 'bar',
+                        data: {
+                            labels: ['Low (\u003C35%)', 'Medium (35-\u003C70%)', 'High (\u003E=70%)'],
+                            datasets: [
+                                {
+                                    label: 'Not Yet Overdue (Predicted)',
+                                    data: [@ov.BeforeDeadlineLowCount, @ov.BeforeDeadlineMediumCount, @ov.BeforeDeadlineHighCount],
+                                    backgroundColor: ['#10b981', '#f59e0b', '#ef4444']
+                                },
+                                {
+                                    label: 'Already Overdue (Deadline Passed)',
+                                    data: [@ov.OverdueLowCount, @ov.OverdueMediumCount, @ov.OverdueHighCount],
+                                    backgroundColor: ['rgba(16,185,129,0.35)', 'rgba(245,158,11,0.35)', 'rgba(239,68,68,0.45)'],
+                                    borderColor: ['#10b981', '#f59e0b', '#ef4444'],
+                                    borderWidth: 1.5
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                x: { ticks: { color: textColor }, grid: { color: gridColor } },
+                                y: { ticks: { color: textColor, precision: 0 }, grid: { color: gridColor }, beginAtZero: true }
+                            },
+                            plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                        }
+                    });
+                }
+                </text>
+            }
+
+            // 3A. Department Performance 7-Indicator Percentage Chart
+            const perfEl = document.getElementById('deptPerfIndicatorsChart');
+            @if (Model.DepartmentPerformance != null)
+            {
+                var pctMetrics = Model.DepartmentPerformance.MetricForecasts.Where(m => m.Unit == "%" && m.ForecastedValue.HasValue).ToList();
+                if (pctMetrics.Count > 0)
+                {
+                    <text>
+                    if (perfEl) {
+                        const pctData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(pctMetrics));
+                        new Chart(perfEl.getContext('2d'), {
+                            type: 'bar',
+                            data: {
+                                labels: pctData.map(m => m.metric_label),
+                                datasets: [
+                                    { label: 'Last Observed (%)', data: pctData.map(m => m.historical_last_value), backgroundColor: 'rgba(148, 163, 184, 0.7)' },
+                                    { label: 'Projected (%)', data: pctData.map(m => m.forecasted_value), backgroundColor: '#3b82f6' }
+                                ]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                scales: {
+                                    x: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } },
+                                    y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true, max: 100 }
+                                },
+                                plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                            }
+                        });
+                    }
+                    </text>
+                }
+            }
+
+            // 3B. Cross-Department Comparison Chart (All Departments mode)
+            const cmpEl = document.getElementById('deptComparisonChart');
+            @if (Model.DepartmentPerformance != null && Model.DepartmentPerformance.DepartmentComparisons.Count > 1)
+            {
+                <text>
+                if (cmpEl) {
+                    const cmpData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DepartmentPerformance.DepartmentComparisons));
+                    new Chart(cmpEl.getContext('2d'), {
+                        type: 'bar',
+                        data: {
+                            labels: cmpData.map(d => d.department_code),
+                            datasets: [
+                                { label: 'Resolution Rate %', data: cmpData.map(d => d.resolution_rate_forecast), backgroundColor: '#3b82f6' },
+                                { label: 'On-Time SLA %', data: cmpData.map(d => d.on_time_resolution_forecast), backgroundColor: '#10b981' },
+                                { label: 'Workload Mgmt %', data: cmpData.map(d => d.workload_management_forecast), backgroundColor: '#8b5cf6' }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                x: { ticks: { color: textColor }, grid: { color: gridColor } },
+                                y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true, max: 100 }
+                            },
+                            plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                        }
+                    });
+                }
+                </text>
+            }
+
+            // 4. Locality Hotspot Forecast Chart
+            const hsEl = document.getElementById('hotspotForecastChart');
+            @if (Model.HotspotForecast != null && Model.HotspotForecast.TopHotspots.Count > 0)
+            {
+                <text>
+                if (hsEl) {
+                    const spots = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.HotspotForecast.TopHotspots));
+                    new Chart(hsEl.getContext('2d'), {
+                        type: 'bar',
+                        data: {
+                            labels: spots.map(s => s.approximate_area),
+                            datasets: [
+                                { label: 'Forecasted Complaints', data: spots.map(s => s.forecasted_complaint_count), backgroundColor: '#ef4444' },
+                                { label: 'Historical Baseline', data: spots.map(s => s.baseline_count), backgroundColor: 'rgba(148, 163, 184, 0.65)' }
+                            ]
+                        },
+                        options: {
+                            indexAxis: 'y',
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                x: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true },
+                                y: { ticks: { color: textColor }, grid: { color: gridColor } }
+                            },
+                            plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                        }
+                    });
+                }
+                </text>
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initAllPredictiveCharts);
+        } else {
+            initAllPredictiveCharts();
+        }
+    })();
+</script>
