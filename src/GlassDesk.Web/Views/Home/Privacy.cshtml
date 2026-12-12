@@ -1,6 +1,31 @@
 ﻿@{
     ViewData["Title"] = "Privacy Policy";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<div class="card" style="max-width: 900px; margin: 0 auto;">
+    <div class="card-header">
+        <span class="role-badge" style="margin-bottom: 0.4rem; display: inline-block;">Data Protection &amp; Transparency</span>
+        <h2 style="margin-bottom: 0.25rem;">Glass Desk Privacy Policy</h2>
+        <p style="margin-bottom: 0;">How citizen privacy is balanced with public civic accountability.</p>
+    </div>
+
+    <h3 style="font-size: 1.05rem;">1. Publicly Visible Information</h3>
+    <p>
+        Public visitors and unauthenticated tracking (<code>/Home/Track</code>) only see approved anonymized aggregates,
+        predefined categories, approximate areas (with areas under the minimum threshold suppressed), assigned department names,
+        and sanitized status timeline summaries.
+    </p>
+
+    <h3 style="font-size: 1.05rem;">2. Strictly Protected Private Information</h3>
+    <p>
+        Citizen identities, email addresses, internal staff notes (<code>InternalNotes</code>), uploaded evidence files,
+        and individual 1&ndash;5 star satisfaction comments are never exposed publicly or transmitted to analytics/ML pipelines.
+    </p>
+
+    <h3 style="font-size: 1.05rem;">3. Evidence &amp; Session Security</h3>
+    <p style="margin-bottom: 1.25rem;">
+        Uploaded evidence binaries are stored outside the public web root and served only after server-side role and ownership verification.
+    </p>
+
+    <a asp-controller="Home" asp-action="About" class="btn btn-secondary">&larr; Back to About Us</a>
+</div>

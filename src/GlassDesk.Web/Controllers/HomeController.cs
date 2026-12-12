@@ -47,7 +47,7 @@ public class HomeController : Controller
             }
         }
 
-        // 2. Python IDS Public Indicators (7 Individual Vectors, Zero Composite Score)
+        // 2. Python IDS Public Indicators, Trends & Anonymized Area Summaries
         if (_analyticsOrchestration != null)
         {
             try
@@ -57,6 +57,9 @@ public class HomeController : Controller
                 if (reportResult.Success && reportResult.Value != null)
                 {
                     model.PublicIndicators = reportResult.Value.OverallIndicators;
+                    model.PublicMonthlyTrends = reportResult.Value.MonthlyTrends ?? new List<IdsPeriodTrendBucketDto>();
+                    model.PublicAreaSummaries = reportResult.Value.AreaSummaries ?? new List<IdsAreaSummaryDto>();
+                    model.MinSampleThreshold = reportResult.Value.MinSampleThreshold;
                     model.IsAnalyticsOnline = true;
                 }
             }
@@ -97,6 +100,15 @@ public class HomeController : Controller
         return View(viewModel);
     }
 
+    [AllowAnonymous]
+    [HttpGet]
+    public IActionResult About()
+    {
+        return View();
+    }
+
+    [AllowAnonymous]
+    [HttpGet]
     public IActionResult Privacy()
     {
         return View();

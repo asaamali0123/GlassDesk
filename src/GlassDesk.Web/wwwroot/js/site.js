@@ -3,7 +3,7 @@
   const nav = document.querySelector('.app-navbar'), top = document.getElementById('toTop');
   const onScroll = () => {
     if (nav) nav.classList.toggle('scrolled', scrollY > 10);
-    if (top) top.classList.toggle('show', scrollY > 400);
+    if (top) top.classList.toggle('is-visible', scrollY > 400);
   };
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();

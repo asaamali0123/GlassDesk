@@ -28,9 +28,9 @@
 <body>
     <div class="tools">
         <button type="button" id="lang" lang="ur">اردو</button>
-        <button type="button" id="smaller" aria-label="Smaller text">A−</button>
+        <button type="button" id="smaller" aria-label="Smaller text">A&minus;</button>
         <button type="button" id="bigger" aria-label="Bigger text">A+</button>
-        <button type="button" id="contrast" aria-label="High contrast">◐</button>
+        <button type="button" id="contrast" aria-label="High contrast">&#9680;</button>
         <button type="button" id="helpBtn">Help</button>
     </div>
 
@@ -45,7 +45,7 @@
     <header class="app-navbar">
         <div class="navbar-container">
             <a class="brand-wrapper" asp-controller="Home" asp-action="Index">
-                <div class="brand-mark">✓</div>
+                <div class="brand-mark">&#10003;</div>
                 <div class="brand-text">
                     <span class="brand-title">Glass Desk</span>
                     <span class="brand-slogan">Every Concern. Clear Progress.</span>
@@ -55,6 +55,7 @@
             <ul class="nav-links">
                 <li><a class="nav-link" asp-controller="Home" asp-action="Index">Home</a></li>
                 <li><a class="nav-link" asp-controller="Home" asp-action="Track">Track Complaint</a></li>
+                <li><a class="nav-link" asp-controller="Home" asp-action="About">About Us</a></li>
 
                 @if (User.Identity?.IsAuthenticated == true)
                 {
@@ -98,7 +99,6 @@
                 @if (showNotificationsBell)
                 {
                     <a class="notif-nav-link" asp-controller="Notifications" asp-action="Index" title="In-App Notifications">
-                        <span>🔔</span>
                         <span>Alerts</span>
                         @if (unreadNotifications > 0)
                         {
@@ -108,7 +108,7 @@
                 }
 
                 <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Toggle Light/Dark Theme">
-                    <span id="themeToggleIcon">🌙</span>
+                    <span id="themeToggleIcon">&#9789;</span>
                     <span id="themeToggleText">Dark</span>
                 </button>
 
@@ -142,7 +142,7 @@
         @if (TempData["SuccessMessage"] != null)
         {
             <div class="card" style="border-left: 4px solid var(--ok); margin-bottom: 1.25rem; padding: 0.9rem 1.2rem;">
-                <span style="color: var(--ok); font-weight: 700;">✓ Success:</span>
+                <span style="color: var(--ok); font-weight: 700;">&#10003; Success:</span>
                 <span style="color: var(--text-primary); margin-left: 0.5rem;">@TempData["SuccessMessage"]</span>
             </div>
         }
@@ -150,7 +150,7 @@
         @if (TempData["ErrorMessage"] != null)
         {
             <div class="card" style="border-left: 4px solid var(--bad); margin-bottom: 1.25rem; padding: 0.9rem 1.2rem;">
-                <span style="color: var(--bad); font-weight: 700;">✕ Notice:</span>
+                <span style="color: var(--bad); font-weight: 700;">&#10005; Notice:</span>
                 <span style="color: var(--text-primary); margin-left: 0.5rem;">@TempData["ErrorMessage"]</span>
             </div>
         }
@@ -161,18 +161,22 @@
     <footer class="app-footer">
         <div class="footer-content">
             <div>
-                <strong>Glass Desk</strong> — <em>Every Concern. Clear Progress.</em>
-                <div style="font-size: 0.78rem; margin-top: 0.25rem;">
-                    Software Engineering • Data Structures &amp; Algorithms • Introduction to Data Science • Computer Networking
+                <strong>Glass Desk</strong> &mdash; <em>Every Concern. Clear Progress.</em>
+                <div style="font-size: 0.8rem; margin-top: 0.25rem; opacity: 0.9;">
+                    Implemented &amp; presented by Muhammad Asaam, Muhammad Muawiz, Muhammad Mamoon &amp; Yahya Bhatti
                 </div>
             </div>
-            <div>
-                University Prototype &bull; Real LAN Demonstration Baseline
+            <div class="footer-links">
+                <a asp-controller="Home" asp-action="Index">Home</a>
+                <a asp-controller="Home" asp-action="Track">Track Complaint</a>
+                <a asp-controller="Home" asp-action="About">About Us</a>
+                <a asp-controller="Home" asp-action="Privacy">Privacy</a>
+                <a asp-controller="Account" asp-action="Login">Sign In</a>
             </div>
         </div>
     </footer>
 
-    <button type="button" id="toTop" aria-label="Back to top">↑</button>
+    <button type="button" id="toTop" aria-label="Back to top">&#8593;</button>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
@@ -183,10 +187,10 @@
             function updateToggleUI(theme) {
                 if (!toggleIcon || !toggleText) return;
                 if (theme === 'light') {
-                    toggleIcon.textContent = '🌙';
+                    toggleIcon.innerHTML = '&#9789;';
                     toggleText.textContent = 'Dark';
                 } else {
-                    toggleIcon.textContent = '☀️';
+                    toggleIcon.innerHTML = '&#9728;';
                     toggleText.textContent = 'Light';
                 }
             }

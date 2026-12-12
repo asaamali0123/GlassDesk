@@ -5,9 +5,8 @@
 
 <section class="hero full">
     <div class="reveal in">
-        <div class="logo">Glass <span>Desk</span></div>
-        <p class="lead">Every Concern, <b>Clear Progress</b></p>
-        <h1>Glass Desk</h1>
+        <span class="hero-eyebrow">Civic Accountability &amp; Transparency</span>
+        <h1>Every Concern,<br /><span>Clear Progress.</span></h1>
         <p class="copy">
             Your online one-window for civic complaints. Submit issues in seconds,
             <em>track every step</em> through verification and resolution, and hold departments publicly accountable.
@@ -18,34 +17,34 @@
             {
                 @if (User.IsInRole("Citizen"))
                 {
-                    <a asp-controller="Citizen" asp-action="Submit" class="cta gold">File a Civic Complaint <b>↗</b></a>
-                    <a asp-controller="Citizen" asp-action="MyComplaints" class="cta grey">My Complaints <b>→</b></a>
+                    <a asp-controller="Citizen" asp-action="Submit" class="cta gold">File a Civic Complaint <b>&nearr;</b></a>
+                    <a asp-controller="Citizen" asp-action="MyComplaints" class="cta grey">My Complaints <b>&rarr;</b></a>
                 }
                 else if (User.IsInRole("VerificationOfficer"))
                 {
-                    <a asp-controller="Verification" asp-action="Queue" class="cta gold">Verification Queue <b>↗</b></a>
+                    <a asp-controller="Verification" asp-action="Queue" class="cta gold">Verification Queue <b>&nearr;</b></a>
                 }
                 else if (User.IsInRole("DepartmentOfficer"))
                 {
-                    <a asp-controller="Department" asp-action="Queue" class="cta gold">Department Tasks <b>↗</b></a>
-                    <a asp-controller="Analytics" asp-action="Department" class="cta grey">Analytics <b>→</b></a>
+                    <a asp-controller="Department" asp-action="Queue" class="cta gold">Department Tasks <b>&nearr;</b></a>
+                    <a asp-controller="Analytics" asp-action="Department" class="cta grey">Analytics <b>&rarr;</b></a>
                 }
                 else if (User.IsInRole("Supervisor"))
                 {
-                    <a asp-controller="Supervisor" asp-action="Reviews" class="cta gold">Disputes &amp; Overdue <b>↗</b></a>
-                    <a asp-controller="Analytics" asp-action="Index" class="cta grey">Analytics <b>→</b></a>
+                    <a asp-controller="Supervisor" asp-action="Reviews" class="cta gold">Disputes &amp; Overdue <b>&nearr;</b></a>
+                    <a asp-controller="Analytics" asp-action="Index" class="cta grey">Analytics <b>&rarr;</b></a>
                 }
                 else if (User.IsInRole("Administrator"))
                 {
-                    <a asp-controller="Admin" asp-action="Staff" class="cta gold">Manage Staff <b>↗</b></a>
-                    <a asp-controller="Analytics" asp-action="Index" class="cta grey">Analytics <b>→</b></a>
-                    <a asp-controller="Predictions" asp-action="Index" class="cta grey">Predictions <b>→</b></a>
+                    <a asp-controller="Admin" asp-action="Staff" class="cta gold">Manage Staff <b>&nearr;</b></a>
+                    <a asp-controller="Analytics" asp-action="Index" class="cta grey">Analytics <b>&rarr;</b></a>
+                    <a asp-controller="Predictions" asp-action="Index" class="cta grey">Predictions <b>&rarr;</b></a>
                 }
             }
             else
             {
-                <a asp-controller="Account" asp-action="Register" class="cta gold">File a Civic Complaint <b>↗</b></a>
-                <a asp-controller="Home" asp-action="Track" class="cta grey">Track Complaint <b>→</b></a>
+                <a asp-controller="Account" asp-action="Register" class="cta gold">File a Civic Complaint <b>&nearr;</b></a>
+                <a asp-controller="Home" asp-action="Track" class="cta grey">Track Complaint <b>&rarr;</b></a>
             }
         </div>
     </div>
@@ -53,27 +52,56 @@
     <div class="scene reveal in" data-tilt>
         <div class="swoosh"></div>
         <div class="ring">
-            <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6M12 8l4 4-6 8-6-6z"/></svg></i>
-            <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/></svg></i>
-            <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></i>
-            <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L4 21M16 3l4 18M12 5v3M12 11v3M12 17v3"/></svg></i>
+            <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6M12 8l4 4-6 8-6-6z" /></svg></i>
+            <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z" /></svg></i>
+            <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></svg></i>
+            <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L4 21M16 3l4 18M12 5v3M12 11v3M12 17v3" /></svg></i>
         </div>
-        <div class="chip c1">✓ Verified</div>
-        <div class="chip c2">⟳ In progress</div>
-        <div class="chip c3">★ Resolved</div>
+        <div class="chip c1">&#10003; Verified</div>
+        <div class="chip c2">&#10227; In progress</div>
+        <div class="chip c3">&#9733; Resolved</div>
     </div>
 </section>
 
 <section id="services" class="services">
     <h2 class="reveal"><b>Explore</b> Available Services</h2>
     <p>Choose a category below and <strong>report online</strong>, then <strong>track every step</strong>.</p>
-    <input type="search" id="serviceSearch" class="form-control" placeholder="⌕  Search services..." aria-label="Search services" />
+    <input type="search" id="serviceSearch" class="form-control" placeholder="Search services..." aria-label="Search services" />
     <div class="grid">
-        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6M12 8l4 4-6 8-6-6z"/></svg></i><h3>Cleanliness &amp; Parks</h3><span>Cleaning, dumping, parks</span></a>
-        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/></svg></i><h3>Water &amp; Sewerage</h3><span>Leaks, overflow, supply</span></a>
-        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></i><h3>Public Health</h3><span>Clinics, pests, waste</span></a>
-        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-5 9 5-9 5zM7 13v5c3 2 7 2 10 0v-5"/></svg></i><h3>Schools</h3><span>Damage, safety</span></a>
-        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L4 21M16 3l4 18M12 5v3M12 11v3M12 17v3"/></svg></i><h3>Roads &amp; Traffic</h3><span>Potholes, signals, signs</span></a>
+        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6M12 8l4 4-6 8-6-6z" /></svg></i><h3>Cleanliness &amp; Parks</h3><span>Cleaning, dumping, parks</span></a>
+        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z" /></svg></i><h3>Water &amp; Sewerage</h3><span>Leaks, overflow, supply</span></a>
+        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></svg></i><h3>Public Health</h3><span>Clinics, pests, waste</span></a>
+        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-5 9 5-9 5zM7 13v5c3 2 7 2 10 0v-5" /></svg></i><h3>Schools</h3><span>Damage, safety</span></a>
+        <a class="service reveal" asp-controller="Citizen" asp-action="Submit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L4 21M16 3l4 18M12 5v3M12 11v3M12 17v3" /></svg></i><h3>Roads &amp; Traffic</h3><span>Potholes, signals, signs</span></a>
+    </div>
+</section>
+
+<section class="how-it-works">
+    <div style="text-align: center; margin-bottom: 1.5rem;">
+        <h2>How <b>Glass Desk</b> Works</h2>
+        <p style="margin-bottom: 0;">A transparent 4-step accountability cycle from submission to verified resolution.</p>
+    </div>
+    <div class="how-grid">
+        <div class="how-card reveal">
+            <span class="how-num">01</span>
+            <h3>Submit Complaint</h3>
+            <p>Select a civic category, enter your approximate area, and receive a unique public reference ID.</p>
+        </div>
+        <div class="how-card reveal">
+            <span class="how-num">02</span>
+            <h3>Verify &amp; Assign</h3>
+            <p>A Verification Officer checks details, sets official priority, and routes the case to the right department.</p>
+        </div>
+        <div class="how-card reveal">
+            <span class="how-num">03</span>
+            <h3>Resolve with Evidence</h3>
+            <p>The assigned department acknowledges, posts progress updates, and submits proof of resolution.</p>
+        </div>
+        <div class="how-card reveal">
+            <span class="how-num">04</span>
+            <h3>7-Day Citizen Review</h3>
+            <p>Confirm the fix or dispute it for Supervisor review within 7 days. Every step stays on the timeline.</p>
+        </div>
     </div>
 </section>
 
@@ -87,7 +115,7 @@
             <li>Track progress step by step</li>
             <li>Confirm or dispute the resolution</li>
         </ul>
-        <a class="cta gold" asp-controller="Home" asp-action="Track">Track Complaint <b>↗</b></a>
+        <a class="cta gold" asp-controller="Home" asp-action="Track">Track Complaint <b>&nearr;</b></a>
     </div>
     <div class="device reveal" data-tilt>
         <div class="screen"><strong>My Complaints</strong><u></u><u></u><u></u><u></u></div>
@@ -98,17 +126,10 @@
     </div>
 </section>
 
-<div class="card" style="border-left: 4px solid var(--warn); background: var(--status-verification-bg); margin-top: 1.5rem;">
-    <strong style="color: var(--warn);">Academic Prototype Notice:</strong>
-    <span style="color: var(--text-primary); font-size: 0.9rem; margin-left: 0.4rem;">
-        Glass Desk is an academic civic grievance prototype. Publicly visible metrics are strictly anonymized aggregates; citizen identities, private notes, and raw evidence remain protected.
-    </span>
-</div>
-
-<div class="card" style="margin-top: 1.25rem;">
+<div class="card" style="margin-top: 1.5rem;">
     <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
         <h3 style="margin-bottom: 0; font-size: 1.15rem;">Public Civic Accountability Snapshot</h3>
-        <span style="font-size: 0.78rem; color: var(--text-muted);">Aggregate statistics only — individual citizen feedback comments remain strictly private</span>
+        <span style="font-size: 0.78rem; color: var(--text-muted);">Anonymized aggregate statistics</span>
     </div>
     <div class="kpi-strip" style="margin-bottom: 0;">
         <div class="kpi-tile">
@@ -122,7 +143,7 @@
         <div class="kpi-tile">
             <div class="kpi-tile-label">Average Satisfaction Rating</div>
             <div class="kpi-tile-value" style="color: var(--brand-primary);">
-                @(Model.TotalFeedbackResponses > 0 ? $"{Model.AverageRating:F1} / 5 ★" : "N/A")
+                @(Model.TotalFeedbackResponses > 0 ? $"{Model.AverageRating:F1} / 5" : "N/A")
             </div>
         </div>
         <div class="kpi-tile">
@@ -131,7 +152,7 @@
                 @Model.TotalFeedbackResponses
                 @if (Model.TotalFeedbackResponses > 0)
                 {
-                    <span style="font-size: 0.8rem; color: var(--ok); font-weight: 600;">(@Model.PositivePercentage% 4★+)</span>
+                    <span style="font-size: 0.8rem; color: var(--ok); font-weight: 600;">(@Model.PositivePercentage% 4&#9733;+)</span>
                 }
             </div>
         </div>
@@ -140,19 +161,150 @@
 
 @if (Model.PublicIndicators != null)
 {
+    var inds = Model.PublicIndicators;
+    var publicStats = new[]
+    {
+        inds.ResolutionRate,
+        inds.OnTimeResolutionRate,
+        inds.ResolutionTime,
+        inds.OverduePercentage,
+        inds.ReopeningRate,
+        inds.CitizenSatisfaction,
+        inds.WorkloadManagement
+    };
+
     <div class="card" style="margin-top: 1.25rem;">
         <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
-            <h3 style="margin-bottom: 0; font-size: 1.15rem;">Public Department Performance Indicators (IDS)</h3>
-            <span style="font-size: 0.78rem; color: var(--text-muted);">Real Operational Baseline</span>
+            <h3 style="margin-bottom: 0; font-size: 1.15rem;">Public Service Performance Stats</h3>
+            <span style="font-size: 0.78rem; color: var(--text-muted);">Live Operational Summary</span>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem;">
-            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.ResolutionRate" />
-            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.OnTimeResolutionRate" />
-            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.ResolutionTime" />
-            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.OverduePercentage" />
-            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.ReopeningRate" />
-            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.CitizenSatisfaction" />
-            <partial name="_IndicatorCardPartial" model="Model.PublicIndicators.WorkloadManagement" />
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem;">
+            @foreach (var stat in publicStats)
+            {
+                <div class="card" style="background-color: var(--bg-surface-elevated); padding: 1rem 1.15rem; border-left: 3px solid @(stat.IsSufficient ? "var(--brand-primary)" : "var(--warn)");">
+                    <div style="font-size: 0.76rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">
+                        @stat.Label
+                    </div>
+                    <div style="font-size: 1.6rem; font-weight: 800; margin-top: 0.35rem; color: @(stat.IsSufficient ? "var(--text-primary)" : "var(--warn)");">
+                        @stat.DisplayValue
+                    </div>
+                </div>
+            }
         </div>
     </div>
+}
+
+@if (Model.PublicMonthlyTrends.Count > 0 || Model.PublicAreaSummaries.Count > 0)
+{
+    <div class="dashboard-grid-2" style="margin-top: 1.25rem;">
+        <div class="card" style="margin-bottom: 0;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.75rem;">
+                <h3 style="margin: 0; font-size: 1.05rem;">Public Monthly Complaint Trends</h3>
+                <span style="font-size: 0.76rem; color: var(--text-muted);">Received vs. Resolved</span>
+            </div>
+            @if (Model.PublicMonthlyTrends.Count == 0)
+            {
+                <p style="color: var(--text-muted); margin: 2rem 0; text-align: center;">No monthly trend history available yet.</p>
+            }
+            else
+            {
+                <div class="chart-box-compact">
+                    <canvas id="publicMonthlyTrendChart"></canvas>
+                </div>
+            }
+        </div>
+
+        <div class="card" style="margin-bottom: 0; overflow-x: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.75rem;">
+                <h3 style="margin: 0; font-size: 1.05rem;">Area-Level Summary (Anonymized)</h3>
+                <span style="font-size: 0.76rem; color: var(--text-muted);">Areas &lt; @Model.MinSampleThreshold suppressed</span>
+            </div>
+            @if (Model.PublicAreaSummaries.Count == 0)
+            {
+                <p style="color: var(--text-muted); margin: 2rem 0; text-align: center;">No area summaries available yet.</p>
+            }
+            else
+            {
+                <table class="data-table" data-no-search style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Approximate Area</th>
+                            <th style="text-align: right;">Total</th>
+                            <th style="text-align: right;">Active Open</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var area in Model.PublicAreaSummaries.Take(8))
+                        {
+                            <tr>
+                                <td>@area.ApproximateArea</td>
+                                @if (area.Suppressed)
+                                {
+                                    <td colspan="2" style="text-align: right; color: var(--text-muted); font-size: 0.8rem;">Suppressed (&lt;@Model.MinSampleThreshold)</td>
+                                }
+                                else
+                                {
+                                    <td style="text-align: right; font-weight: 700;">@area.TotalComplaints</td>
+                                    <td style="text-align: right;">@area.ActiveOpenCount</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+
+@section Scripts {
+    @if (Model.PublicMonthlyTrends.Count > 0)
+    {
+        <script src="~/lib/chartjs/chart.umd.min.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                if (typeof Chart === 'undefined') return;
+                const el = document.getElementById('publicMonthlyTrendChart');
+                if (!el) return;
+
+                const series = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PublicMonthlyTrends));
+                const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                const textColor = isDark ? '#b6c7bb' : '#59665e';
+                const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
+
+                new Chart(el.getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: series.map(m => m.period_label || m.PeriodLabel || ''),
+                        datasets: [
+                            {
+                                label: 'Received',
+                                data: series.map(m => m.total_received ?? m.TotalReceived ?? 0),
+                                borderColor: '#f5bd1b',
+                                backgroundColor: 'rgba(245, 189, 27, 0.14)',
+                                fill: true,
+                                tension: 0.25
+                            },
+                            {
+                                label: 'Confirmed / Upheld',
+                                data: series.map(m => m.confirmed_or_upheld_count ?? m.ConfirmedOrUpheldCount ?? 0),
+                                borderColor: '#4cc874',
+                                backgroundColor: 'rgba(76, 200, 116, 0.14)',
+                                fill: true,
+                                tension: 0.25
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { ticks: { color: textColor }, grid: { color: gridColor } },
+                            y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true }
+                        },
+                        plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                    }
+                });
+            });
+        </script>
+    }
 }
