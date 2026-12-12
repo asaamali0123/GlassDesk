@@ -15,4 +15,9 @@ public class LoginViewModel
     public string Password { get; set; } = string.Empty;
 
     public string? ReturnUrl { get; set; }
+
+    /// <summary>
+    /// Indicates whether the user is attempting login via the "citizen" or "staff" portal tab.
+    /// </summary>
+    public string AccountType { get; set; } = "citizen";
 }
