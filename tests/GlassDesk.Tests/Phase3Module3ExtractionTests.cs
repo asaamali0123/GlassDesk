@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using GlassDesk.Web.Controllers;
 using GlassDesk.Web.Data;
@@ -200,7 +200,8 @@ public class Phase3Module3ExtractionTests
             Assert.NotEmpty(dto.Categories);
             Assert.NotNull(dto.ActiveSlaPolicy);
 
-            var extracted = dto.Complaints.FirstOrDefault(c => c.PublicComplaintId == publicId);
+            var allComplaints = await ExtractAllComplaintsAsync(controller);
+            var extracted = allComplaints.FirstOrDefault(c => c.PublicComplaintId == publicId);
             Assert.NotNull(extracted);
             Assert.Null(extracted!.CitizenRating);
             Assert.False(extracted.HasCitizenFeedback);
@@ -366,7 +367,8 @@ public class Phase3Module3ExtractionTests
             Assert.DoesNotContain(relativePath, jsonString);
             Assert.DoesNotContain("Secret Invoice Caption", jsonString);
 
-            var extractedTarget = dto.Complaints.First(c => c.PublicComplaintId == publicId);
+            var allComplaints = await ExtractAllComplaintsAsync(controller);
+            var extractedTarget = allComplaints.First(c => c.PublicComplaintId == publicId);
             Assert.Equal(1, extractedTarget.ResolutionEvidenceCount);
             Assert.Equal(5, extractedTarget.CitizenRating);
             Assert.True(extractedTarget.HasCitizenFeedback);
@@ -448,13 +450,12 @@ public class Phase3Module3ExtractionTests
 
         try
         {
-            var result = await controller.Extract(page: 1, pageSize: 500);
-            var dto = Assert.IsType<AnalyticsExtractResponseDto>(Assert.IsType<OkObjectResult>(result).Value);
+            var allComplaints = await ExtractAllComplaintsAsync(controller);
 
-            Assert.Null(dto.Complaints.First(c => c.PublicComplaintId == cMissing.PublicComplaintId).CitizenRating);
-            Assert.Null(dto.Complaints.First(c => c.PublicComplaintId == cOutOfRange.PublicComplaintId).CitizenRating);
-            Assert.Equal(4, dto.Complaints.First(c => c.PublicComplaintId == cValid.PublicComplaintId).CitizenRating);
-            Assert.Null(dto.Complaints.First(c => c.PublicComplaintId == cNoFeedback.PublicComplaintId).CitizenRating);
+            Assert.Null(allComplaints.First(c => c.PublicComplaintId == cMissing.PublicComplaintId).CitizenRating);
+            Assert.Null(allComplaints.First(c => c.PublicComplaintId == cOutOfRange.PublicComplaintId).CitizenRating);
+            Assert.Equal(4, allComplaints.First(c => c.PublicComplaintId == cValid.PublicComplaintId).CitizenRating);
+            Assert.Null(allComplaints.First(c => c.PublicComplaintId == cNoFeedback.PublicComplaintId).CitizenRating);
         }
         finally
         {
@@ -492,9 +493,8 @@ public class Phase3Module3ExtractionTests
 
         try
         {
-            var result = await controller.Extract(page: 1, pageSize: 500);
-            var dto = Assert.IsType<AnalyticsExtractResponseDto>(Assert.IsType<OkObjectResult>(result).Value);
-            var target = dto.Complaints.First(c => c.PublicComplaintId == complaint.PublicComplaintId);
+            var allComplaints = await ExtractAllComplaintsAsync(controller);
+            var target = allComplaints.First(c => c.PublicComplaintId == complaint.PublicComplaintId);
 
             Assert.Equal(2, target.CitizenEvidenceCount);
             Assert.Equal(1, target.DepartmentOperationalEvidenceCount);
@@ -724,5 +724,25 @@ public class Phase3Module3ExtractionTests
             var ids = new[] { c1.Id, c2.Id, c3.Id };
             await context.Complaints.DeleteManyAsync(c => ids.Contains(c.Id));
         }
+    }
+
+    private static async Task<IReadOnlyList<AnonymizedComplaintExtractDto>> ExtractAllComplaintsAsync(InternalAnalyticsController controller, int pageSize = 500)
+    {
+        var firstRes = await controller.Extract(page: 1, pageSize: pageSize);
+        var firstOk = Assert.IsType<OkObjectResult>(firstRes);
+        var firstDto = Assert.IsType<AnalyticsExtractResponseDto>(firstOk.Value);
+        var all = firstDto.Complaints.ToList();
+        int page = 2;
+        bool hasMore = firstDto.HasMore && firstDto.Complaints.Count > 0;
+        while (hasMore)
+        {
+            var res = await controller.Extract(page: page, pageSize: pageSize);
+            var ok = Assert.IsType<OkObjectResult>(res);
+            var dto = Assert.IsType<AnalyticsExtractResponseDto>(ok.Value);
+            all.AddRange(dto.Complaints);
+            hasMore = dto.HasMore && dto.Complaints.Count > 0;
+            page++;
+        }
+        return all;
     }
 }

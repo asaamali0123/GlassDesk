@@ -1,4 +1,4 @@
-﻿using GlassDesk.Web.Domain.Entities;
+using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Infrastructure;
 using Microsoft.Extensions.Hosting;
@@ -127,9 +127,11 @@ public class DatabaseSeeder
             catch (MongoWriteException) { }
         }
 
-        // 5. Seed Demo Accounts
-        var userCount = await _context.Users.CountDocumentsAsync(_ => true);
-        if (userCount == 0)
+        // 5. Seed Demo Accounts (Development only)
+        if (_environment.IsDevelopment())
+        {
+            var userCount = await _context.Users.CountDocumentsAsync(_ => true);
+            if (userCount == 0)
         {
             const string defaultPassword = "GlassDesk2026!Pass";
 
@@ -168,13 +170,17 @@ public class DatabaseSeeder
 
             await _context.Users.InsertManyAsync(demoUsers);
             _logger.LogInformation("Seeded demo accounts.");
+            }
         }
 
-        // 6. Unconditional Complaint Seeding if 0 complaints exist
-        var complaintCount = await _context.Complaints.CountDocumentsAsync(_ => true);
-        if (complaintCount == 0 && allCategories.Count > 0)
+        // 6. Development-only Complaint Seeding if 0 complaints exist
+        if (_environment.IsDevelopment())
         {
-            await SeedDiverseComplaintsAsync(existingDepts, allCategories);
+            var complaintCount = await _context.Complaints.CountDocumentsAsync(_ => true);
+            if (complaintCount == 0 && allCategories.Count > 0)
+            {
+                await SeedDiverseComplaintsAsync(existingDepts, allCategories);
+            }
         }
 
         _logger.LogInformation("--- Seeding check completed ---");
