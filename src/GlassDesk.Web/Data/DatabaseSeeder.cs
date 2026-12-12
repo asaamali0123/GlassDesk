@@ -181,6 +181,10 @@ public class DatabaseSeeder
             {
                 await SeedDiverseComplaintsAsync(existingDepts, allCategories);
             }
+            else if (await _context.ComplaintFeedbacks.CountDocumentsAsync(_ => true) == 0)
+            {
+                await BackfillDemoFeedbackAsync();
+            }
         }
 
         _logger.LogInformation("--- Seeding check completed ---");
@@ -213,6 +217,7 @@ public class DatabaseSeeder
 
         var complaints = new List<Complaint>();
         var actions = new List<ComplaintAction>();
+        var feedbacks = new List<ComplaintFeedback>();
 
         for (int i = 1; i <= 500; i++)
         {
@@ -440,8 +445,13 @@ public class DatabaseSeeder
                             var confirmedAt = resAt.AddDays(rng.Next(1, 6));
                             c.ClosedAtUtc = confirmedAt;
                             c.ClosureReason = "Citizen confirmed resolution.";
-                            c.HasCitizenFeedback = true;
                             c.UpdatedAtUtc = confirmedAt;
+
+                            if (rng.NextDouble() < 0.78)
+                            {
+                                c.HasCitizenFeedback = true;
+                                feedbacks.Add(CreateSeededFeedback(c, confirmedAt, rng));
+                            }
 
                             actions.Add(new ComplaintAction
                             {
@@ -542,7 +552,51 @@ public class DatabaseSeeder
 
         await _context.Complaints.InsertManyAsync(complaints);
         await _context.ComplaintActions.InsertManyAsync(actions);
+        if (feedbacks.Count > 0)
+        {
+            await _context.ComplaintFeedbacks.InsertManyAsync(feedbacks);
+        }
 
-        _logger.LogInformation("Successfully seeded 500 diverse complaints and {ActionCount} timeline actions into MongoDB.", actions.Count);
+        _logger.LogInformation("Successfully seeded 500 diverse complaints, {ActionCount} actions, and {FeedbackCount} citizen feedback records.", actions.Count, feedbacks.Count);
+    }
+
+    private async Task BackfillDemoFeedbackAsync()
+    {
+        var eligible = await _context.Complaints
+            .Find(c => c.Status == ComplaintStatus.ResolvedCitizenConfirmed && c.HasCitizenFeedback)
+            .ToListAsync();
+
+        if (eligible.Count == 0) return;
+
+        var rng = new Random(2026);
+        var feedbacks = eligible
+            .Select(c => CreateSeededFeedback(c, c.ClosedAtUtc ?? c.UpdatedAtUtc ?? DateTime.UtcNow, rng))
+            .ToList();
+
+        await _context.ComplaintFeedbacks.InsertManyAsync(feedbacks);
+        _logger.LogInformation("Backfilled {FeedbackCount} citizen feedback records for existing demo complaints.", feedbacks.Count);
+    }
+
+    private static ComplaintFeedback CreateSeededFeedback(Complaint c, DateTime submittedAtUtc, Random rng)
+    {
+        int roll = rng.Next(100);
+        int rating = roll < 35 ? 5 : (roll < 70 ? 4 : (roll < 88 ? 3 : (roll < 96 ? 2 : 1)));
+        string? comment = rating >= 4
+            ? "Issue resolved satisfactorily by the assigned department team."
+            : (rating == 3 ? "Resolved, though response time could be faster." : "Resolution took longer than expected.");
+
+        return new ComplaintFeedback
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            ComplaintId = c.Id,
+            PublicComplaintId = c.PublicComplaintId,
+            CitizenId = c.CitizenId,
+            AssignedDepartmentId = c.AssignedDepartmentId,
+            AssignedDepartmentName = c.AssignedDepartmentName,
+            OutcomeStatusAtFeedback = c.Status,
+            Rating = rating,
+            Comment = comment,
+            SubmittedAtUtc = submittedAtUtc
+        };
     }
 }
