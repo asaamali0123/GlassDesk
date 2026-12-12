@@ -1,14 +1,33 @@
 ﻿@model GlassDesk.Web.Models.ViewModels.LoginViewModel
-@inject IWebHostEnvironment Env
 @{
     ViewData["Title"] = "Sign In";
 }
 
-<div style="max-width: 480px; margin: 2.5rem auto;">
-    <div class="card">
-        <div class="card-header" style="text-align: center;">
-            <h2>Portal Sign In</h2>
-            <p style="margin-bottom: 0;">Access your Glass Desk workspace securely.</p>
+<div style="max-width: 490px; margin: 2.5rem auto;">
+    <div class="card" style="padding: 1.75rem;">
+        <div class="card-header" style="text-align: center; border-bottom: none; padding-bottom: 0.25rem;">
+            <div class="brand-mark" style="margin: 0 auto 0.9rem; width: 46px; height: 46px; font-size: 1.25rem;">&#10003;</div>
+            <h2 style="margin-bottom: 0.25rem;">Portal Sign In</h2>
+            <p style="margin-bottom: 0; font-size: 0.9rem;">Select your account type to continue.</p>
+        </div>
+
+        <!-- Citizen vs Staff Account Type Selector -->
+        <div role="tablist" aria-label="Account type" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin: 1.15rem 0 1rem;">
+            <button type="button" id="btnRoleCitizen" class="btn btn-primary" role="tab" aria-selected="true" style="width: 100%;">
+                Citizen
+            </button>
+            <button type="button" id="btnRoleStaff" class="btn btn-secondary" role="tab" aria-selected="false" style="width: 100%;">
+                Municipal Staff
+            </button>
+        </div>
+
+        <!-- Role-Specific Info Banner -->
+        <div id="citizenInfoBox" class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid var(--brand-primary); padding: 0.75rem 1rem; margin-bottom: 1.25rem; font-size: 0.82rem; color: var(--text-secondary);">
+            <strong>Citizen Portal:</strong> Sign in to file civic complaints, track progress, respond to information requests, and review resolutions.
+        </div>
+
+        <div id="staffInfoBox" hidden class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid var(--gold); padding: 0.75rem 1rem; margin-bottom: 1.25rem; font-size: 0.82rem; color: var(--text-secondary);">
+            <strong>Staff Workspace:</strong> Restricted to Verification Officers, Department Officers, Supervisors, and System Administrators. Staff accounts are provisioned by System Administrators.
         </div>
 
         <form asp-action="Login" method="post" novalidate>
@@ -19,41 +38,85 @@
 
             <div class="form-group">
                 <label asp-for="Email" class="form-label"></label>
-                <input asp-for="Email" class="form-control" placeholder="name@example.com" autofocus />
+                <input asp-for="Email" class="form-control" placeholder="name@example.com" autocomplete="email" autofocus />
                 <span asp-validation-for="Email" class="validation-error"></span>
             </div>
 
             <div class="form-group">
                 <label asp-for="Password" class="form-label"></label>
-                <input asp-for="Password" type="password" class="form-control" placeholder="••••••••••••" />
+                <div style="display: flex; gap: 0.45rem; align-items: stretch;">
+                    <input asp-for="Password" id="loginPasswordInput" type="password" class="form-control" placeholder="Enter your password" autocomplete="current-password" />
+                    <button type="button" id="toggleLoginPassword" class="btn btn-secondary btn-sm" style="min-width: 70px;" aria-label="Show or hide password">
+                        Show
+                    </button>
+                </div>
                 <span asp-validation-for="Password" class="validation-error"></span>
             </div>
 
-            <div style="display: flex; justify-content: flex-end; margin-top: 1.5rem;">
-                <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.7rem;">
-                    Sign In &rarr;
+            <div style="margin-top: 1.4rem;">
+                <button type="submit" id="loginSubmitBtn" class="btn btn-primary" style="width: 100%; padding: 0.72rem;">
+                    Sign In as Citizen &rarr;
                 </button>
             </div>
         </form>
 
-        <!-- Phase 2.5 Security Fix: Render Demo Credentials strictly in Development environment -->
-        @if (Env.IsDevelopment())
-        {
-            <div style="margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--border-subtle); font-size: 0.8rem; color: var(--text-muted);">
-                <strong style="color: var(--text-secondary); display: block; margin-bottom: 0.35rem;">Development Demo Accounts (Password: <code>GlassDesk2026!Pass</code>):</strong>
-                <ul style="margin: 0; padding-left: 1.25rem; line-height: 1.5;">
-                    <li>Citizen: <code>citizen@glassdesk.local</code></li>
-                    <li>Verification Officer: <code>verifier@glassdesk.local</code></li>
-                    <li>Water Department: <code>dept.water@glassdesk.local</code></li>
-                    <li>Roads Department: <code>dept.roads@glassdesk.local</code></li>
-                    <li>Supervisor: <code>supervisor@glassdesk.local</code></li>
-                    <li>Administrator: <code>admin@glassdesk.local</code></li>
-                </ul>
-            </div>
-        }
+        <!-- Citizen-Only Footer Link -->
+        <div id="citizenFooterBox" style="text-align: center; margin-top: 1.35rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); font-size: 0.85rem;">
+            New citizen? <a asp-action="Register" style="font-weight: 600; text-decoration: none;">Register here &rarr;</a>
+        </div>
+
+        <!-- Staff-Only Recovery Note -->
+        <div id="staffFooterBox" hidden style="text-align: center; margin-top: 1.35rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); font-size: 0.82rem; color: var(--text-muted);">
+            Forgot your password? Contact a <strong>System Administrator</strong> for secure access recovery.
+        </div>
     </div>
 </div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-}
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const btnCitizen = document.getElementById('btnRoleCitizen');
+            const btnStaff = document.getElementById('btnRoleStaff');
+            const citizenInfo = document.getElementById('citizenInfoBox');
+            const staffInfo = document.getElementById('staffInfoBox');
+            const citizenFooter = document.getElementById('citizenFooterBox');
+            const staffFooter = document.getElementById('staffFooterBox');
+            const submitBtn = document.getElementById('loginSubmitBtn');
+
+            function selectMode(mode) {
+                const isCitizen = mode === 'citizen';
+                btnCitizen.className = isCitizen ? 'btn btn-primary' : 'btn btn-secondary';
+                btnStaff.className = isCitizen ? 'btn btn-secondary' : 'btn btn-primary';
+                btnCitizen.setAttribute('aria-selected', isCitizen ? 'true' : 'false');
+                btnStaff.setAttribute('aria-selected', isCitizen ? 'false' : 'true');
+
+                citizenInfo.hidden = !isCitizen;
+                staffInfo.hidden = isCitizen;
+                citizenFooter.hidden = !isCitizen;
+                staffFooter.hidden = isCitizen;
+
+                if (submitBtn) {
+                    submitBtn.innerHTML = isCitizen
+                        ? 'Sign In as Citizen &rarr;'
+                        : 'Sign In as Staff &rarr;';
+                }
+            }
+
+            if (btnCitizen && btnStaff) {
+                btnCitizen.addEventListener('click', () => selectMode('citizen'));
+                btnStaff.addEventListener('click', () => selectMode('staff'));
+            }
+
+            const pwdInput = document.getElementById('loginPasswordInput');
+            const togglePwd = document.getElementById('toggleLoginPassword');
+            if (pwdInput && togglePwd) {
+                togglePwd.addEventListener('click', () => {
+                    const isHidden = pwdInput.type === 'password';
+                    pwdInput.type = isHidden ? 'text' : 'password';
+                    togglePwd.textContent = isHidden ? 'Hide' : 'Show';
+                });
+            }
+        });
+    </script>
+}s

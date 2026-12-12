@@ -3,17 +3,17 @@
     ViewData["Title"] = "Citizen Registration";
 }
 
-<div style="max-width: 500px; margin: 2rem auto;">
-    <div class="card">
-        <div class="card-header" style="text-align: center; border-bottom: none; padding-bottom: 0;">
-            <div class="brand-mark" style="margin: 0 auto 1rem; width: 44px; height: 44px; font-size: 1.4rem;">GD</div>
+<div style="max-width: 500px; margin: 2.5rem auto;">
+    <div class="card" style="padding: 1.75rem;">
+        <div class="card-header" style="text-align: center; border-bottom: none; padding-bottom: 0.25rem;">
+            <div class="brand-mark" style="margin: 0 auto 0.9rem; width: 46px; height: 46px; font-size: 1.25rem;">&#10003;</div>
             <h2 style="margin-bottom: 0.25rem;">Citizen Registration</h2>
-            <p style="font-size: 0.9rem;">Create your account to submit and track civic complaints</p>
+            <p style="font-size: 0.9rem; margin-bottom: 0;">Create your account to submit and track civic complaints</p>
         </div>
 
         <!-- Academic & Security Role Guard Notice -->
-        <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid var(--brand-primary); padding: 0.75rem 1rem; margin-bottom: 1.5rem; font-size: 0.8rem; color: var(--text-secondary);">
-            <strong>Notice:</strong> This registration provisions a <strong>Citizen</strong> role. Staff accounts (Verifiers, Department Officers, Supervisors) are provisioned securely by System Administrators.
+        <div class="card" style="background-color: var(--bg-surface-elevated); border-left: 3px solid var(--brand-primary); padding: 0.75rem 1rem; margin: 1rem 0 1.35rem; font-size: 0.8rem; color: var(--text-secondary);">
+            <strong>Notice:</strong> This registration provisions a <strong>Citizen</strong> role only. Staff accounts (Verification Officers, Department Officers, Supervisors, Administrators) are created by System Administrators.
         </div>
 
         <form asp-action="Register" method="post" novalidate>
@@ -35,30 +35,56 @@
 
             <div class="form-group">
                 <label asp-for="Password" class="form-label"></label>
-                <input asp-for="Password" class="form-control" placeholder="Minimum 12 characters" autocomplete="new-password" />
+                <div style="display: flex; gap: 0.45rem; align-items: stretch;">
+                    <input asp-for="Password" id="regPasswordInput" type="password" class="form-control" placeholder="Minimum 12 characters" autocomplete="new-password" />
+                    <button type="button" id="toggleRegPassword" class="btn btn-secondary btn-sm" style="min-width: 70px;" aria-label="Show or hide password">
+                        Show
+                    </button>
+                </div>
                 <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">Security baseline: minimum 12 characters</span>
                 <span asp-validation-for="Password" class="validation-error"></span>
             </div>
 
             <div class="form-group">
                 <label asp-for="ConfirmPassword" class="form-label"></label>
-                <input asp-for="ConfirmPassword" class="form-control" placeholder="Re-enter password" autocomplete="new-password" />
+                <div style="display: flex; gap: 0.45rem; align-items: stretch;">
+                    <input asp-for="ConfirmPassword" id="regConfirmPasswordInput" type="password" class="form-control" placeholder="Re-enter password" autocomplete="new-password" />
+                    <button type="button" id="toggleRegConfirmPassword" class="btn btn-secondary btn-sm" style="min-width: 70px;" aria-label="Show or hide confirm password">
+                        Show
+                    </button>
+                </div>
                 <span asp-validation-for="ConfirmPassword" class="validation-error"></span>
             </div>
 
             <div style="margin-top: 1.5rem;">
                 <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.75rem;">
-                    Complete Registration
+                    Complete Registration &rarr;
                 </button>
             </div>
         </form>
 
         <div style="text-align: center; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); font-size: 0.85rem;">
-            Already have an account? <a asp-action="Login" class="text-brand" style="text-decoration: none; font-weight: 500;">Sign in here</a>
+            Already have an account? <a asp-action="Login" style="font-weight: 600; text-decoration: none;">Sign in here &rarr;</a>
         </div>
     </div>
 </div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            function wireToggle(inputId, btnId) {
+                const input = document.getElementById(inputId);
+                const btn = document.getElementById(btnId);
+                if (!input || !btn) return;
+                btn.addEventListener('click', () => {
+                    const isHidden = input.type === 'password';
+                    input.type = isHidden ? 'text' : 'password';
+                    btn.textContent = isHidden ? 'Hide' : 'Show';
+                });
+            }
+            wireToggle('regPasswordInput', 'toggleRegPassword');
+            wireToggle('regConfirmPasswordInput', 'toggleRegConfirmPassword');
+        });
+    </script>
 }
