@@ -171,9 +171,9 @@ public class PredictionsController : Controller
         var (activeComplaints, evCounts) = await LoadActiveQueueAsync(effectiveDeptId, cancellationToken);
 
         var demandTask = _predictiveService.GetDemandForecastAsync(
-            clampedDays, "real", effectiveDeptId, refData.ApiCategoryId, User, cancellationToken);
+            clampedDays, "real", refData.ApiDepartmentId ?? effectiveDeptId, refData.ApiCategoryId, User, cancellationToken);
         var perfTask = _predictiveService.GetDepartmentPerformanceForecastAsync(
-            clampedPeriods, "real", effectiveDeptId, User, cancellationToken);
+            clampedPeriods, "real", refData.ApiDepartmentId ?? effectiveDeptId, User, cancellationToken);
         var delayTask = _predictiveService.EvaluateActiveQueueDelayRiskAsync(
             activeComplaints, evCounts, "real", User, 20, null, cancellationToken);
 
