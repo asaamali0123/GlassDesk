@@ -2,7 +2,7 @@
 
 @if (Model != null)
 {
-    <div class="card" style="margin-top: 1rem; margin-bottom: 1rem; background-color: var(--bg-surface-elevated); border-left: 4px solid @(Model.Prediction?.RiskTier == "High" ? "var(--bad)" : Model.Prediction?.RiskTier == "Medium" ? "var(--warn)" : "var(--brand-primary)"); padding: 0.9rem 1.1rem; font-size: 0.85rem;">
+    <div class="card" style="margin-top: 1rem; margin-bottom: 1rem; background-color: var(--bg-surface-elevated); border-left: 4px solid @(Model.Prediction?.RiskTier == "High" ? "#ef4444" : Model.Prediction?.RiskTier == "Medium" ? "#f59e0b" : "var(--brand-primary)"); padding: 0.9rem 1.1rem; font-size: 0.85rem;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
             <div>
                 <span class="badge badge-verification" style="font-size: 0.72rem; margin-bottom: 0.25rem;">Advisory ML Prediction &bull; Never Auto-Applies</span>
@@ -34,13 +34,13 @@
         }
         else if (Model.IsServiceOffline)
         {
-            <div style="margin-top: 0.5rem; color: var(--warn); font-size: 0.82rem;">
+            <div style="margin-top: 0.5rem; color: #fbbf24; font-size: 0.82rem;">
                 <strong>Delay-Risk Service Unavailable:</strong> @Model.ErrorMessage
             </div>
         }
         else if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
         {
-            <div style="margin-top: 0.5rem; color: var(--bad); font-size: 0.82rem;">
+            <div style="margin-top: 0.5rem; color: #f87171; font-size: 0.82rem;">
                 <strong>Delay-Risk Unavailable:</strong> @Model.ErrorMessage
             </div>
         }
@@ -54,34 +54,29 @@
                     <span style="color: var(--text-muted);">(Baseline @((p.BaselineRiskProbability * 100).ToString("F1"))%)</span>
                 </div>
                 <div>
-                    <span style="color: var(--text-muted);">Model &amp; Dataset:</span>
-                    <strong style="color: var(--text-secondary); margin-left: 0.2rem;">@p.ModelName v@p.ModelVersion</strong>
-                    <span style="color: var(--text-muted);">(ds v@p.DatasetVersion)</span>
+                    <span style="color: var(--text-muted);">Model:</span>
+                    <strong style="color: var(--text-secondary); margin-left: 0.2rem;">@p.ModelName v@(p.ModelVersion)</strong>
                 </div>
                 <div>
                     <span style="color: var(--text-muted);">Generated (UTC):</span>
                     <strong style="color: var(--text-secondary); margin-left: 0.2rem;">@p.GeneratedAtUtc.ToString("MMM dd, yyyy HH:mm")</strong>
                 </div>
                 <div>
-                    <span style="color: var(--text-muted);">Readiness / PR-AUC:</span>
+                    <span style="color: var(--text-muted);">Readiness Status:</span>
                     <strong style="color: var(--text-secondary); margin-left: 0.2rem;">@p.ReadinessStatus</strong>
-                    @if (p.EvaluationPrAuc.HasValue)
-                    {
-                        <span style="color: var(--text-muted);">(PR-AUC @p.EvaluationPrAuc.Value.ToString("F3"))</span>
-                    }
                 </div>
             </div>
 
             @if (p.ContributingFactors.Any())
             {
                 <div style="margin-top: 0.55rem; font-size: 0.8rem;">
-                    <span style="color: var(--text-muted); font-weight: 600;">Key Pre-Prediction Signals:</span>
+                    <span style="color: var(--text-muted); font-weight: 600;">Key Operational Signals:</span>
                     <span style="color: var(--text-secondary); margin-left: 0.25rem;">@string.Join(" | ", p.ContributingFactors)</span>
                 </div>
             }
 
-            <div style="margin-top: 0.55rem; padding: 0.45rem 0.65rem; background: var(--status-verification-bg); border-radius: 6px; font-size: 0.76rem; color: var(--text-secondary);">
-                <strong style="color: var(--warn);">Advisory Only:</strong> @p.Limitations Policy: @p.ThresholdPolicy
+            <div style="margin-top: 0.55rem; padding: 0.45rem 0.65rem; background: rgba(245, 158, 11, 0.08); border-radius: 6px; font-size: 0.76rem; color: var(--text-secondary);">
+                <strong style="color: #fbbf24;">Advisory Only:</strong> This probability estimate does not alter official complaint priority, assignment, or deadlines.
             </div>
         }
     </div>

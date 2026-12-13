@@ -73,7 +73,7 @@
                         var d = Model.DemandForecast;
                         <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
                             Provenance: <span class="badge badge-resolved">@d.Provenance</span> &bull;
-                            Model: <strong style="color: var(--text-secondary);">@d.ModelName v@d.ModelVersion</strong> (ds v@d.DatasetVersion) &bull;
+                            Model: <strong style="color: var(--text-secondary);">@d.ModelName v@(d.ModelVersion)</strong> (ds v@(d.DatasetVersion)) &bull;
                             Readiness: <strong style="color: var(--text-secondary);">@d.ReadinessStatus</strong> &bull;
                             Generated: @d.GeneratedAtUtc.ToString("MMM dd, yyyy HH:mm") UTC
                         </div>
@@ -134,7 +134,7 @@
                 var perf = Model.DepartmentPerformance;
                 <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.75rem; line-height: 1.5;">
                     Provenance: <span class="badge badge-resolved">@perf.Provenance</span> &bull;
-                    Model: <strong style="color: var(--text-secondary);">@perf.ModelName v@perf.ModelVersion</strong> (ds v@perf.DatasetVersion) &bull;
+                    Model: <strong style="color: var(--text-secondary);">@perf.ModelName v@(perf.ModelVersion)</strong> (ds v@(perf.DatasetVersion)) &bull;
                     Generated: @perf.GeneratedAtUtc.ToString("MMM dd, yyyy HH:mm") UTC
                 </div>
 
@@ -195,174 +195,173 @@
             const el = document.getElementById('deptDemandForecastChart');
             @if (Model.DemandForecast != null && Model.DemandForecast.DailyForecasts.Count > 0)
             {
-                <text>
-                if (el) {
-                    const histPoints = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DemandForecast.HistoricalDaily));
-                    const fcPoints = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DemandForecast.DailyForecasts));
-                    const labels = histPoints.map(h => h.date_utc).concat(fcPoints.map(p => p.date_utc));
-                    const padHist = new Array(histPoints.length).fill(null);
-                    const padFc = new Array(fcPoints.length).fill(null);
+                    <text>
+                        if (el) {
+                            const histPoints = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DemandForecast.HistoricalDaily));
+                            const fcPoints = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DemandForecast.DailyForecasts));
+                            const labels = histPoints.map(h => h.date_utc).concat(fcPoints.map(p => p.date_utc));
+                            const padHist = new Array(histPoints.length).fill(null);
+                            const padFc = new Array(fcPoints.length).fill(null);
 
-                    const hasUncertainty = fcPoints.some(p =>
-                        p.uncertainty_available === true &&
-                        p.confidence_interval_p10 !== null &&
-                        p.confidence_interval_p10 !== undefined &&
-                        p.confidence_interval_p90 !== null &&
-                        p.confidence_interval_p90 !== undefined);
+                            const hasUncertainty = fcPoints.some(p =>
+                                p.uncertainty_available === true &&
+                                p.confidence_interval_p10 !== null &&
+                                p.confidence_interval_p10 !== undefined &&
+                                p.confidence_interval_p90 !== null &&
+                                p.confidence_interval_p90 !== undefined);
 
-                    const datasets = [];
-                    if (histPoints.length > 0) {
-                        datasets.push({
-                            label: 'Historical Daily Complaints',
-                            data: histPoints.map(h => h.actual_complaint_count).concat(padFc),
-                            borderColor: '#64748b',
-                            borderWidth: 2,
-                            fill: false,
-                            tension: 0.2,
-                            pointRadius: 1.5
-                        });
-                    }
-                    if (hasUncertainty) {
-                        datasets.push(
-                            {
-                                label: 'Upper Uncertainty (P90)',
-                                data: padHist.concat(fcPoints.map(p => p.uncertainty_available ? p.confidence_interval_p90 : null)),
-                                borderColor: 'rgba(96, 165, 250, 0.55)',
-                                backgroundColor: 'var(--status-assigned-bg)',
-                                borderWidth: 1.25,
-                                borderDash: [4, 4],
-                                fill: '+1',
-                                tension: 0.2,
-                                pointRadius: 0
-                            },
-                            {
-                                label: 'Lower Uncertainty (P10)',
-                                data: padHist.concat(fcPoints.map(p => p.uncertainty_available ? p.confidence_interval_p10 : null)),
-                                borderColor: 'rgba(96, 165, 250, 0.55)',
-                                borderWidth: 1.25,
-                                borderDash: [4, 4],
-                                fill: false,
-                                tension: 0.2,
-                                pointRadius: 0
+                            const datasets = [];
+                            if (histPoints.length > 0) {
+                                datasets.push({
+                                    label: 'Historical Daily Complaints',
+                                    data: histPoints.map(h => h.actual_complaint_count).concat(padFc),
+                                    borderColor: '#64748b',
+                                    borderWidth: 2,
+                                    fill: false,
+                                    tension: 0.2,
+                                    pointRadius: 1.5
+                                });
                             }
-                        );
-                    }
-                    datasets.push(
-                        {
-                            label: 'Forecasted Daily Complaints',
-                            data: padHist.concat(fcPoints.map(p => p.predicted_complaint_count)),
-                            borderColor: '#3b82f6',
-                            backgroundColor: 'var(--status-assigned-bg)',
-                            borderWidth: 2.5,
-                            fill: false,
-                            tension: 0.25,
-                            pointRadius: 2
-                        },
-                        {
-                            label: 'Baseline Moving Average',
-                            data: padHist.concat(fcPoints.map(p => p.baseline_complaint_count)),
-                            borderColor: '#f59e0b',
-                            borderWidth: 2,
-                            borderDash: [5, 5],
-                            fill: false,
-                            tension: 0.2,
-                            pointRadius: 0
-                        }
-                    );
-
-                    new Chart(el.getContext('2d'), {
-                        type: 'line',
-                        data: { labels: labels, datasets: datasets },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            interaction: { mode: 'index', intersect: false },
-                            scales: {
-                                x: { ticks: { color: textColor, maxTicksLimit: 12 }, grid: { color: gridColor } },
-                                y: {
-                                    ticks: { color: textColor },
-                                    grid: { color: gridColor },
-                                    beginAtZero: true,
-                                    title: { display: true, text: 'Complaints / Day', color: textColor }
+                            if (hasUncertainty) {
+                                datasets.push(
+                                    {
+                                        label: 'Upper Uncertainty (P90)',
+                                        data: padHist.concat(fcPoints.map(p => p.uncertainty_available ? p.confidence_interval_p90 : null)),
+                                        borderColor: 'rgba(96, 165, 250, 0.55)',
+                                        backgroundColor: isDark ? 'rgba(59, 130, 246, 0.18)' : 'rgba(59, 130, 246, 0.10)',
+                                        borderWidth: 1.25,
+                                        borderDash: [4, 4],
+                                        fill: '+1',
+                                        tension: 0.2,
+                                        pointRadius: 0
+                                    },
+                                    {
+                                        label: 'Lower Uncertainty (P10)',
+                                        data: padHist.concat(fcPoints.map(p => p.uncertainty_available ? p.confidence_interval_p10 : null)),
+                                        borderColor: 'rgba(96, 165, 250, 0.55)',
+                                        borderWidth: 1.25,
+                                        borderDash: [4, 4],
+                                        fill: false,
+                                        tension: 0.2,
+                                        pointRadius: 0
+                                    }
+                                );
+                            }
+                            datasets.push(
+                                {
+                                    label: 'Forecasted Daily Complaints',
+                                    data: padHist.concat(fcPoints.map(p => p.predicted_complaint_count)),
+                                    borderColor: '#3b82f6',
+                                    borderWidth: 2.5,
+                                    fill: false,
+                                    tension: 0.25,
+                                    pointRadius: 2
+                                },
+                                {
+                                    label: 'Baseline Moving Average',
+                                    data: padHist.concat(fcPoints.map(p => p.baseline_complaint_count)),
+                                    borderColor: '#f59e0b',
+                                    borderWidth: 2,
+                                    borderDash: [5, 5],
+                                    fill: false,
+                                    tension: 0.2,
+                                    pointRadius: 0
                                 }
-                            },
-                            plugins: { legend: { position: 'top', labels: { color: textColor, padding: 12, boxWidth: 16 } } }
+                            );
+
+                            new Chart(el.getContext('2d'), {
+                                type: 'line',
+                                data: { labels: labels, datasets: datasets },
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    interaction: { mode: 'index', intersect: false },
+                                    scales: {
+                                        x: { ticks: { color: textColor, maxTicksLimit: 12 }, grid: { color: gridColor } },
+                                        y: {
+                                            ticks: { color: textColor },
+                                            grid: { color: gridColor },
+                                            beginAtZero: true,
+                                            title: { display: true, text: 'Complaints / Day', color: textColor }
+                                        }
+                                    },
+                                    plugins: { legend: { position: 'top', labels: { color: textColor, padding: 12, boxWidth: 16 } } }
+                                }
+                            });
                         }
-                    });
-                }
-                </text>
+                    </text>
             }
 
             const delayEl = document.getElementById('slaDelayRiskChart');
             @if (Model.DelayRiskOverview != null && Model.DelayRiskOverview.EvaluatedCount > 0)
             {
-                var ov = Model.DelayRiskOverview;
-                <text>
-                if (delayEl) {
-                    new Chart(delayEl.getContext('2d'), {
-                        type: 'bar',
-                        data: {
-                            labels: ['Low (\u003C35%)', 'Medium (35-\u003C70%)', 'High (\u003E=70%)'],
-                            datasets: [
-                                {
-                                    label: 'Not Yet Overdue (Predicted)',
-                                    data: [@ov.BeforeDeadlineLowCount, @ov.BeforeDeadlineMediumCount, @ov.BeforeDeadlineHighCount],
-                                    backgroundColor: ['#10b981', '#f59e0b', '#ef4444']
+                    var ov = Model.DelayRiskOverview;
+                    <text>
+                        if (delayEl) {
+                            new Chart(delayEl.getContext('2d'), {
+                                type: 'bar',
+                                data: {
+                                    labels: ['Low (\u003C35%)', 'Medium (35-\u003C70%)', 'High (\u003E=70%)'],
+                                    datasets: [
+                                        {
+                                            label: 'Not Yet Overdue (Predicted)',
+                                            data: [@ov.BeforeDeadlineLowCount, @ov.BeforeDeadlineMediumCount, @ov.BeforeDeadlineHighCount],
+                                            backgroundColor: ['#10b981', '#f59e0b', '#ef4444']
+                                        },
+                                        {
+                                            label: 'Already Overdue (Deadline Passed)',
+                                            data: [@ov.OverdueLowCount, @ov.OverdueMediumCount, @ov.OverdueHighCount],
+                                            backgroundColor: ['rgba(16, 185, 129, 0.25)', 'rgba(245, 158, 11, 0.25)', 'rgba(239, 68, 68, 0.25)'],
+                                            borderColor: ['#10b981', '#f59e0b', '#ef4444'],
+                                            borderWidth: 1.5
+                                        }
+                                    ]
                                 },
-                                {
-                                    label: 'Already Overdue (Deadline Passed)',
-                                    data: [@ov.OverdueLowCount, @ov.OverdueMediumCount, @ov.OverdueHighCount],
-                                    backgroundColor: ['var(--status-resolved-bg)', 'var(--status-verification-bg)', 'var(--status-critical-bg)'],
-                                    borderColor: ['#10b981', '#f59e0b', '#ef4444'],
-                                    borderWidth: 1.5
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    scales: {
+                                        x: { ticks: { color: textColor }, grid: { color: gridColor } },
+                                        y: { ticks: { color: textColor, precision: 0 }, grid: { color: gridColor }, beginAtZero: true }
+                                    },
+                                    plugins: { legend: { position: 'top', labels: { color: textColor } } }
                                 }
-                            ]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            scales: {
-                                x: { ticks: { color: textColor }, grid: { color: gridColor } },
-                                y: { ticks: { color: textColor, precision: 0 }, grid: { color: gridColor }, beginAtZero: true }
-                            },
-                            plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                            });
                         }
-                    });
-                }
-                </text>
+                    </text>
             }
 
             const perfEl = document.getElementById('deptPerfIndicatorsChart');
             @if (Model.DepartmentPerformance != null)
             {
-                var pctMetrics = Model.DepartmentPerformance.MetricForecasts.Where(m => m.Unit == "%" && m.ForecastedValue.HasValue).ToList();
-                if (pctMetrics.Count > 0)
-                {
-                    <text>
-                    if (perfEl) {
-                        const pctData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(pctMetrics));
-                        new Chart(perfEl.getContext('2d'), {
-                            type: 'bar',
-                            data: {
-                                labels: pctData.map(m => m.metric_label),
-                                datasets: [
-                                    { label: 'Last Observed (%)', data: pctData.map(m => m.historical_last_value), backgroundColor: 'rgba(148, 163, 184, 0.7)' },
-                                    { label: 'Projected (%)', data: pctData.map(m => m.forecasted_value), backgroundColor: '#3b82f6' }
-                                ]
-                            },
-                            options: {
-                                responsive: true,
-                                maintainAspectRatio: false,
-                                scales: {
-                                    x: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } },
-                                    y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true, max: 100 }
-                                },
-                                plugins: { legend: { position: 'top', labels: { color: textColor } } }
-                            }
-                        });
+                    var pctMetrics = Model.DepartmentPerformance.MetricForecasts.Where(m => m.Unit == "%" && m.ForecastedValue.HasValue).ToList();
+                    if (pctMetrics.Count > 0)
+                    {
+                            <text>
+                                if (perfEl) {
+                                    const pctData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(pctMetrics));
+                                    new Chart(perfEl.getContext('2d'), {
+                                        type: 'bar',
+                                        data: {
+                                            labels: pctData.map(m => m.metric_label),
+                                            datasets: [
+                                                { label: 'Last Observed (%)', data: pctData.map(m => m.historical_last_value), backgroundColor: 'rgba(148, 163, 184, 0.7)' },
+                                                { label: 'Projected (%)', data: pctData.map(m => m.forecasted_value), backgroundColor: '#3b82f6' }
+                                            ]
+                                        },
+                                        options: {
+                                            responsive: true,
+                                            maintainAspectRatio: false,
+                                            scales: {
+                                                x: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } },
+                                                y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true, max: 100 }
+                                            },
+                                            plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                                        }
+                                    });
+                                }
+                            </text>
                     }
-                    </text>
-                }
             }
         }
 

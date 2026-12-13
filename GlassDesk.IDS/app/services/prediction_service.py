@@ -104,18 +104,25 @@ class PredictionService:
         department_id: str | None = None,
         category_id: str | None = None,
     ) -> pd.DataFrame:
-        """Filter curated DataFrame by department and/or category across synthetic and Mongo IDs."""
+        """Filter curated DataFrame by department and/or category across synthetic, code, name, and Mongo IDs."""
         if df is None or len(df) == 0:
             return pd.DataFrame() if df is None else df
 
         work = df
         if department_id and department_id.strip():
             dep_key = department_id.strip()
-            ref_dept = DEPT_BY_ID.get(dep_key) or DEPT_BY_CODE.get(dep_key.upper())
+            ref_dept = (
+                DEPT_BY_ID.get(dep_key)
+                or DEPT_BY_CODE.get(dep_key.upper())
+                or next((d for d in DEPARTMENTS if d.name.lower() == dep_key.lower()), None)
+            )
             col_id = work["assigned_department_id"].fillna("").astype(str)
             mask = col_id == dep_key
-            if ref_dept is not None and "assigned_department_name" in work.columns:
-                mask = mask | (work["assigned_department_name"].fillna("").astype(str) == ref_dept.name)
+            if "assigned_department_name" in work.columns:
+                col_name = work["assigned_department_name"].fillna("").astype(str)
+                mask = mask | (col_name.str.lower() == dep_key.lower())
+                if ref_dept is not None:
+                    mask = mask | (col_name == ref_dept.name) | (col_id == ref_dept.id)
             work = work.loc[mask]
 
         if category_id and category_id.strip() and len(work) > 0:
@@ -134,7 +141,7 @@ class PredictionService:
         return work
 
     # ---------------------------------------------------------
-    # 1. Predict Demand (TS-1: Grain-Consistent Recursive Multi-Day Lags)
+    # 1. Predict Demand (Mathematically Anchored Rolling Baseline & ML Recursive)
     # ---------------------------------------------------------
     def predict_demand(self, req: DemandPredictionRequest) -> DemandPredictionResponse:
         is_syn = req.dataset == ModelDatasetProvenance.SYNTHETIC
@@ -145,10 +152,14 @@ class PredictionService:
             readiness_status = "Trained ML Model Available"
             rmse = float(manifest.metrics.additional_metrics.get("rmse", 0.53))
         except Exception as ex:
-            logger.warning("Demand ML model artifact unavailable (%s); using baseline mode.", ex)
+            logger.info("Demand ML model not loaded (%s); using statistical baseline mode.", ex)
             model = None
             manifest = None
-            readiness_status = "Baseline Mode (Artifact Unavailable)"
+            readiness_status = (
+                "Statistical Baseline Mode (Real Operational Data)"
+                if not is_syn
+                else "Statistical Baseline Mode (Synthetic Fallback)"
+            )
             rmse = 1.0
 
         curated_df = self._load_curated_df(req.dataset)
@@ -158,12 +169,14 @@ class PredictionService:
             category_id=req.category_id,
         )
 
-        # Build historical daily total series + per-(dept, cat) pair buffers
         historical_daily: list[HistoricalDemandPoint] = []
         pair_buffers: list[list[float]] = []
-        pair_baselines: list[float] = []
         historical_std = 0.0
         distinct_days = 0
+        global_base_mean = 0.0
+        recent_7_mean = 0.0
+        weekend_factor = 0.88
+        weekday_factor = 1.04
 
         if len(filtered_df) > 0 and "created_at_utc" in filtered_df.columns:
             created_days = _parse_utc(filtered_df["created_at_utc"]).dt.floor("D").dropna()
@@ -171,32 +184,49 @@ class PredictionService:
                 max_day = created_days.max()
                 min_day = created_days.min()
                 distinct_days = int(created_days.nunique())
-                hist_start = max(min_day, max_day - timedelta(days=29))
-                hist_idx = pd.date_range(start=hist_start, end=max_day, freq="D", tz="UTC")
-                day_counts = created_days.value_counts().reindex(hist_idx, fill_value=0).astype(float)
-                historical_std = float(np.std(day_counts.to_numpy())) if len(day_counts) > 1 else 0.0
+
+                all_idx = pd.date_range(start=min_day, end=max_day, freq="D", tz="UTC")
+                all_day_counts = created_days.value_counts().reindex(all_idx, fill_value=0).astype(float)
+
+                hist_day_counts = all_day_counts.tail(30)
                 historical_daily = [
                     HistoricalDemandPoint(
                         date_utc=dt.date().isoformat(),
                         actual_complaint_count=round(float(val), 1),
                     )
-                    for dt, val in day_counts.items()
+                    for dt, val in hist_day_counts.items()
                 ]
 
-                demand_frame = FeatureTransformer.build_daily_demand_frame(
-                    filtered_df, expected_is_synthetic=is_syn
-                )
-                for (_, _), sub in demand_frame.groupby(["assigned_department_id", "category_id"], sort=True):
-                    tail_vals = sub["complaint_count"].tail(14).astype(float).tolist()
-                    if not tail_vals:
-                        tail_vals = [0.0]
-                    while len(tail_vals) < 7:
-                        tail_vals.insert(0, 0.0)
-                    pair_buffers.append(tail_vals[-14:])
-                    pair_baselines.append(float(np.mean(sub["complaint_count"].tail(28))))
+                trailing_28 = all_day_counts.tail(28).to_numpy()
+                trailing_7 = all_day_counts.tail(7).to_numpy()
+                historical_std = float(np.std(trailing_28)) if len(trailing_28) > 1 else 0.0
+                global_base_mean = float(np.mean(trailing_28)) if len(trailing_28) > 0 else 0.0
+                recent_7_mean = float(np.mean(trailing_7)) if len(trailing_7) > 0 else global_base_mean
+
+                if len(all_day_counts) >= 14 and global_base_mean > 0.0:
+                    is_wknd_mask = all_day_counts.index.weekday >= 5
+                    wknd_vals = all_day_counts[is_wknd_mask].tail(16).to_numpy()
+                    wkdy_vals = all_day_counts[~is_wknd_mask].tail(40).to_numpy()
+                    wknd_mean = float(np.mean(wknd_vals)) if len(wknd_vals) > 0 else global_base_mean
+                    wkdy_mean = float(np.mean(wkdy_vals)) if len(wkdy_vals) > 0 else global_base_mean
+                    weekend_factor = float(np.clip(wknd_mean / global_base_mean, 0.70, 1.15))
+                    weekday_factor = float(np.clip(wkdy_mean / global_base_mean, 0.85, 1.25))
+
+                if model is not None:
+                    demand_frame = FeatureTransformer.build_daily_demand_frame(
+                        filtered_df, expected_is_synthetic=is_syn
+                    )
+                    for (_, _), sub in demand_frame.groupby(["assigned_department_id", "category_id"], sort=True):
+                        tail_vals = sub["complaint_count"].tail(14).astype(float).tolist()
+                        if not tail_vals:
+                            tail_vals = [0.0]
+                        while len(tail_vals) < 7:
+                            tail_vals.insert(0, 0.0)
+                        pair_buffers.append(tail_vals[-14:])
+                else:
+                    pair_buffers = [all_day_counts.tail(14).astype(float).tolist()]
 
         if not pair_buffers:
-            # Handle missing curated data gracefully or zero filtered records
             if len(curated_df) > 0:
                 zero_points = [
                     DailyDemandPoint(
@@ -232,7 +262,8 @@ class PredictionService:
             if req.category_id:
                 base_rate *= 0.10
             pair_buffers = [[base_rate] * 7]
-            pair_baselines = [base_rate]
+            global_base_mean = base_rate
+            recent_7_mean = base_rate
             distinct_days = 30
 
         num_pairs = len(pair_buffers)
@@ -243,7 +274,6 @@ class PredictionService:
             else max(0.5, historical_std)
         )
 
-        # Anchor forecast timeline right after last observed history date (or today if current)
         today = datetime.now(timezone.utc).date()
         anchor_date = (
             datetime.fromisoformat(historical_daily[-1].date_utc).date()
@@ -264,6 +294,7 @@ class PredictionService:
             dow_cos = float(np.cos(2.0 * np.pi * dow / 7.0))
             month_sin = float(np.sin(2.0 * np.pi * (target_dt.month - 1) / 12.0))
             month_cos = float(np.cos(2.0 * np.pi * (target_dt.month - 1) / 12.0))
+            seasonal_mult = weekend_factor if is_weekend else weekday_factor
 
             if model is not None:
                 batch_rows = []
@@ -282,19 +313,12 @@ class PredictionService:
                     buf.append(float(pair_preds[idx]))
                 pred_cnt = float(np.sum(pair_preds))
             else:
-                pred_sum = 0.0
-                for idx, buf in enumerate(pair_buffers):
-                    recent = float(np.mean(buf[-7:]))
-                    step_val = recent * (0.88 if is_weekend else 1.04)
-                    buf.append(step_val)
-                    pred_sum += step_val
-                pred_cnt = pred_sum
+                decay = 0.85 ** day_offset
+                damped_level = (decay * recent_7_mean) + ((1.0 - decay) * global_base_mean)
+                pred_cnt = damped_level * seasonal_mult
 
             pred_cnt = round(max(0.0, pred_cnt), 1)
-            base_cnt = round(
-                max(0.0, sum(pair_baselines) * (0.85 if is_weekend else 1.04)),
-                1,
-            )
+            base_cnt = round(max(0.0, global_base_mean * seasonal_mult), 1)
 
             if uncertainty_ok:
                 margin = 1.282 * daily_sigma
@@ -319,7 +343,7 @@ class PredictionService:
         return DemandPredictionResponse(
             is_advisory=True,
             provenance=req.dataset,
-            model_name=manifest.algorithm_name if manifest else "Rolling Historical Mean",
+            model_name=manifest.algorithm_name if manifest else "Damped Seasonal Moving Average",
             model_version=manifest.provenance.model_version if manifest else "1.0.0",
             dataset_version=manifest.provenance.dataset_version if manifest else ("2.0.0" if is_syn else "1.0.0"),
             horizon_days=req.horizon_days,
@@ -353,7 +377,7 @@ class PredictionService:
             readiness = "Calibrated ML Model Available"
             pr_auc = manifest.metrics.primary_metric_value
         except Exception as ex:
-            logger.warning("Delay-risk artifact unavailable (%s); using baseline mode.", ex)
+            logger.info("Delay-risk ML model not loaded (%s); using priority-heuristic baseline.", ex)
             artifact = None
             manifest = None
             transformer = None
@@ -363,7 +387,7 @@ class PredictionService:
             model_name = "Priority-Heuristic Baseline"
             model_ver = "1.0.0"
             ds_ver = "2.0.0" if is_syn else "1.0.0"
-            readiness = "Baseline Mode (Artifact Unavailable)"
+            readiness = "Statistical Baseline Mode (Priority Heuristic)"
             pr_auc = None
 
         baseline_prob = float(priors.get(f.official_priority, default_prior))
@@ -456,7 +480,6 @@ class PredictionService:
         for v in series[1:]:
             ewma = alpha * v + (1.0 - alpha) * ewma
         hist_mean = float(np.mean(series))
-        # Damped drift toward recent EWMA velocity for multi-period horizon
         step = ewma
         if len(series) >= 2:
             slope = (ewma - series[-2]) * 0.25
@@ -542,7 +565,6 @@ class PredictionService:
                 if val is not None:
                     per_key_series[k].append(float(val))
 
-        # Fallback to overall period indicator when monthly buckets are each < 5 (e.g. small real filter)
         overall_bundle, _ = analytics.compute_seven_indicators(rows, as_of_utc=as_of)
         overall_map = {
             "resolution_rate": overall_bundle.resolution_rate.value if overall_bundle.resolution_rate.is_sufficient else None,
@@ -731,7 +753,6 @@ class PredictionService:
         )
         active_cats = sorted(work["category_id"].unique().tolist())
 
-        # Compute baseline weekly average scaled by horizon_weeks
         scored_rows: list[tuple[str, float, float]] = []
         suppressed_count = 0
 

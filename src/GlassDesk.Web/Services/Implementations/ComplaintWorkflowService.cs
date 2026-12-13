@@ -823,6 +823,202 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         return WorkflowResult<Complaint>.Ok(complaint);
     }
 
+    public async Task<WorkflowResult<Complaint>> RejectTransferAsync(RejectTransferInput input, ClaimsPrincipal officerUser)
+    {
+        if (!officerUser.IsInRole(UserRole.DepartmentOfficer.ToString()))
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: Only Department Officers are permitted to return misrouted transfers.");
+        }
+
+        var officerDeptId = officerUser.FindFirstValue("DepartmentId");
+        var officerDeptName = officerUser.FindFirstValue("DepartmentName") ?? "Department";
+        if (string.IsNullOrEmpty(officerDeptId))
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: Officer is not assigned to any department.");
+        }
+
+        if (string.IsNullOrWhiteSpace(input.ComplaintId))
+        {
+            return WorkflowResult<Complaint>.Fail("Complaint identifier is required.");
+        }
+
+        var trimmedReason = input.RejectionReason?.Trim() ?? string.Empty;
+        if (trimmedReason.Length < 10)
+        {
+            return WorkflowResult<Complaint>.Fail("Validation error: A mandatory return justification reason of at least 10 characters is required.");
+        }
+        if (trimmedReason.Length > 1000)
+        {
+            return WorkflowResult<Complaint>.Fail("Validation error: Justification reason cannot exceed 1000 characters.");
+        }
+
+        Complaint? complaint = await FindComplaintSafelyAsync(input.ComplaintId);
+        if (complaint == null)
+        {
+            return WorkflowResult<Complaint>.Fail("Complaint was not found.");
+        }
+
+        if (complaint.AssignedDepartmentId != officerDeptId)
+        {
+            return WorkflowResult<Complaint>.Fail("Unauthorized: This complaint is not assigned to your department.");
+        }
+
+        if (complaint.Status != ComplaintStatus.Transferred)
+        {
+            return WorkflowResult<Complaint>.Fail($"Invalid workflow action: Only complaints in 'Transferred' status can be returned. Current status is '{complaint.Status}'.");
+        }
+
+        if (string.IsNullOrEmpty(complaint.PreviousDepartmentId))
+        {
+            return WorkflowResult<Complaint>.Fail("Cannot return transfer: Original sending department record is missing.");
+        }
+
+        var targetDept = await _context.Departments
+            .Find(d => d.Id == complaint.PreviousDepartmentId && d.IsActive)
+            .FirstOrDefaultAsync();
+
+        if (targetDept == null)
+        {
+            return WorkflowResult<Complaint>.Fail("Cannot return transfer: Originating department is no longer active.");
+        }
+
+        var now = UtcNow();
+        var officerId = officerUser.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var officerName = officerUser.Identity?.Name ?? "Department Officer";
+
+        var policy = await _slaService.GetActivePolicyAsync();
+        var priority = complaint.OfficialPriority ?? PriorityLevel.Normal;
+        var (updatedPeriods, newAckDeadline) = _slaService.ApplyTransferAcknowledgmentReset(
+            complaint.SlaPeriods,
+            targetDept.Id,
+            targetDept.Name,
+            priority,
+            policy,
+            now);
+
+        var previousStatus = complaint.Status;
+        var previousAssignedDeptId = complaint.AssignedDepartmentId;
+        var previousAssignedDeptName = complaint.AssignedDepartmentName;
+        var previousPrevDeptId = complaint.PreviousDepartmentId;
+        var previousPrevDeptName = complaint.PreviousDepartmentName;
+        var previousTransferCount = complaint.TransferCount;
+        var previousTransferredAt = complaint.TransferredAtUtc;
+        var previousAcknowledgedAt = complaint.AcknowledgedAtUtc;
+        var previousAckStart = complaint.AckSlaStartedAtUtc;
+        var previousAckDeadline = complaint.AckDeadlineUtc;
+        var previousAckMet = complaint.AckSlaMet;
+        var previousSlaPeriods = complaint.SlaPeriods;
+        var previousUpdatedAt = complaint.UpdatedAtUtc;
+
+        var action = new ComplaintAction
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            ComplaintId = complaint.Id,
+            PublicComplaintId = complaint.PublicComplaintId,
+            ActionType = "Transfer Rejected & Returned",
+            FromStatus = ComplaintStatus.Transferred,
+            ToStatus = ComplaintStatus.Transferred,
+            ActorId = officerId,
+            ActorName = officerName,
+            ActorRole = UserRole.DepartmentOfficer,
+            FromDepartmentId = officerDeptId,
+            FromDepartmentName = officerDeptName,
+            ToDepartmentId = targetDept.Id,
+            ToDepartmentName = targetDept.Name,
+            Reason = trimmedReason,
+            PublicSummary = $"Transfer rejected as misrouted and returned to {targetDept.Name}: {trimmedReason}",
+            InternalNotes = string.IsNullOrWhiteSpace(input.InternalNotes) ? null : input.InternalNotes.Trim(),
+            TimestampUtc = now
+        };
+
+        var updateFilter = Builders<Complaint>.Filter.And(
+            Builders<Complaint>.Filter.Eq(c => c.Id, complaint.Id),
+            Builders<Complaint>.Filter.Eq(c => c.Status, ComplaintStatus.Transferred),
+            Builders<Complaint>.Filter.Eq(c => c.AssignedDepartmentId, officerDeptId)
+        );
+
+        var updateDefinition = Builders<Complaint>.Update
+            .Set(c => c.AssignedDepartmentId, targetDept.Id)
+            .Set(c => c.AssignedDepartmentName, targetDept.Name)
+            .Set(c => c.PreviousDepartmentId, officerDeptId)
+            .Set(c => c.PreviousDepartmentName, officerDeptName)
+            .Set(c => c.TransferredAtUtc, now)
+            .Set(c => c.AcknowledgedAtUtc, (DateTime?)null)
+            .Set(c => c.AckSlaStartedAtUtc, now)
+            .Set(c => c.AckDeadlineUtc, newAckDeadline)
+            .Set(c => c.AckSlaMet, (bool?)null)
+            .Set(c => c.SlaPeriods, updatedPeriods)
+            .Inc(c => c.TransferCount, 1)
+            .Set(c => c.UpdatedAtUtc, now);
+
+        var updateResult = await _context.Complaints.UpdateOneAsync(updateFilter, updateDefinition);
+        if (updateResult.ModifiedCount == 0)
+        {
+            return WorkflowResult<Complaint>.Fail("Concurrency conflict: Complaint was already updated or acknowledged by another process.");
+        }
+
+        try
+        {
+            await _context.ComplaintActions.InsertOneAsync(action);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to insert transfer return action for {PublicId}. Rolling back.", complaint.PublicComplaintId);
+            var rollback = Builders<Complaint>.Update
+                .Set(c => c.Status, previousStatus)
+                .Set(c => c.AssignedDepartmentId, previousAssignedDeptId)
+                .Set(c => c.AssignedDepartmentName, previousAssignedDeptName)
+                .Set(c => c.PreviousDepartmentId, previousPrevDeptId)
+                .Set(c => c.PreviousDepartmentName, previousPrevDeptName)
+                .Set(c => c.TransferCount, previousTransferCount)
+                .Set(c => c.TransferredAtUtc, previousTransferredAt)
+                .Set(c => c.AcknowledgedAtUtc, previousAcknowledgedAt)
+                .Set(c => c.AckSlaStartedAtUtc, previousAckStart)
+                .Set(c => c.AckDeadlineUtc, previousAckDeadline)
+                .Set(c => c.AckSlaMet, previousAckMet)
+                .Set(c => c.SlaPeriods, previousSlaPeriods)
+                .Set(c => c.UpdatedAtUtc, previousUpdatedAt);
+
+            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id && c.UpdatedAtUtc == now, rollback);
+            return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the transfer return. Action was rolled back.");
+        }
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
+
+        if (_notificationService != null)
+        {
+            try
+            {
+                await _notificationService.CreateTransferNotificationsAsync(
+                    complaint,
+                    officerDeptName,
+                    targetDept.Id,
+                    targetDept.Name);
+            }
+            catch (Exception notifEx)
+            {
+                _logger.LogError(notifEx,
+                    "Transfer return succeeded for {PublicId}, but creating in-app notifications failed.",
+                    complaint.PublicComplaintId);
+            }
+        }
+
+        complaint.AssignedDepartmentId = targetDept.Id;
+        complaint.AssignedDepartmentName = targetDept.Name;
+        complaint.PreviousDepartmentId = officerDeptId;
+        complaint.PreviousDepartmentName = officerDeptName;
+        complaint.TransferCount = previousTransferCount + 1;
+        complaint.TransferredAtUtc = now;
+        complaint.AcknowledgedAtUtc = null;
+        complaint.AckSlaStartedAtUtc = now;
+        complaint.AckDeadlineUtc = newAckDeadline;
+        complaint.AckSlaMet = null;
+        complaint.SlaPeriods = updatedPeriods;
+        complaint.UpdatedAtUtc = now;
+
+        return WorkflowResult<Complaint>.Ok(complaint);
+    }
+
     public async Task<WorkflowResult<Complaint>> SubmitResolutionAsync(SubmitResolutionInput input, ClaimsPrincipal officerUser)
     {
         if (!officerUser.IsInRole(UserRole.DepartmentOfficer.ToString()))

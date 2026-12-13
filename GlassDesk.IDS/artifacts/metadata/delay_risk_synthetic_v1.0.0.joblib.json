@@ -6,11 +6,11 @@
     "model_name": "delay_risk_classifier",
     "model_version": "1.0.0",
     "feature_schema_version": "1.0.0",
-    "training_timestamp_utc": "2026-12-10T17:50:50.959933Z",
+    "training_timestamp_utc": "2026-12-13T17:01:06.678055Z",
     "training_sample_count": 3500,
-    "checksum_sha256": "4d187f92211897016000533efe85ea107c9248c44240f307d6e2876ba4f468c9"
+    "checksum_sha256": "e3d5af1f34bb349b76da0b7128f9b28f81bb544cbda9fba1fbc40834a2cdde10"
   },
-  "algorithm_name": "CalibratedClassifierCV(HistGradientBoostingClassifier, method='sigmoid')",
+  "algorithm_name": "CalibratedClassifierCV(FrozenEstimator(HistGradientBoostingClassifier), method='sigmoid')",
   "hyperparameters": {
     "method": "sigmoid",
     "class_weight": "balanced",

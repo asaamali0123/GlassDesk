@@ -1,0 +1,78 @@
+@{
+    ViewData["Title"] = "About Us";
+}
+
+<section class="about-hero full">
+    <div class="about-hero-bg" style="background-image: url('@Url.Content("~/images/team-glassdesk.jpg")');"></div>
+    <div class="about-hero-overlay"></div>
+    <div class="about-hero-content">
+        <span class="hero-eyebrow" style="background: rgba(245, 189, 27, 0.2); color: #f5bd1b; border-color: rgba(245, 189, 27, 0.45);">
+            About Glass Desk
+        </span>
+        <h1>Built for Citizens &amp; Government Accountability</h1>
+        <p class="about-lead">
+            A civic complaint-management and accountability project useful for both <strong>citizens</strong> and <strong>government departments</strong>,
+            implemented and presented by <strong>Muhammad Asaam</strong>, <strong>Muhammad Muawiz</strong>, <strong>Muhammad Mamoon</strong>, and <strong>Yahya Bhatti</strong>.
+        </p>
+
+        <div class="team-pills">
+            <span class="team-pill">Muhammad Asaam</span>
+            <span class="team-pill">Muhammad Muawiz</span>
+            <span class="team-pill">Muhammad Mamoon</span>
+            <span class="team-pill">Yahya Bhatti</span>
+        </div>
+    </div>
+</section>
+
+<div class="dashboard-grid-2" style="margin-top: 1.5rem;">
+    <div class="card" style="border-left: 4px solid var(--bad); margin-bottom: 0;">
+        <h3 style="color: var(--bad); margin-bottom: 0.45rem;">Emergency Disclaimer</h3>
+        <p style="margin-bottom: 0.5rem;">
+            <strong>Glass Desk is NOT an emergency service.</strong> Do not use this portal to report life-threatening situations,
+            fires, crimes in progress, or urgent medical emergencies.
+        </p>
+        <p style="margin-bottom: 0; font-size: 0.9rem; color: var(--text-muted);">
+            For immediate danger, please contact your local emergency services directly. Critical priority tags trigger internal staff alerts only and do not guarantee immediate physical intervention.
+        </p>
+    </div>
+
+    <div class="card" style="border-left: 4px solid var(--warn); margin-bottom: 0;">
+        <h3 style="color: var(--warn); margin-bottom: 0.45rem;">Student Prototype Notice</h3>
+        <p style="margin-bottom: 0.5rem;">
+            Glass Desk is a university academic prototype demonstrating Software Engineering, Data Structures &amp; Algorithms in C#,
+            Introduction to Data Science (Python), and Computer Networking in one integrated system.
+        </p>
+        <p style="margin-bottom: 0; font-size: 0.9rem; color: var(--text-muted);">
+            It must not be presented as an operating government agency or a legal guarantee of real-world municipal resolution.
+        </p>
+    </div>
+</div>
+
+<div class="dashboard-grid-2" style="margin-top: 1.25rem;">
+    <div class="card" style="margin-bottom: 0;">
+        <h3 style="color: var(--brand-primary); margin-bottom: 0.5rem;">Privacy &amp; Data Protection</h3>
+        <ul class="ticks" style="margin-bottom: 0.75rem;">
+            <li>Public dashboards and tracking show anonymized summaries only</li>
+            <li>Citizen names, emails, private notes, and raw evidence stay protected</li>
+            <li>Individual satisfaction ratings and comments remain strictly private</li>
+            <li>Role-based authorization is enforced server-side on every request</li>
+        </ul>
+        <a asp-controller="Home" asp-action="Privacy" class="btn btn-secondary btn-sm">Read Full Privacy Policy &rarr;</a>
+    </div>
+
+    <div class="card" style="margin-bottom: 0;">
+        <h3 style="color: var(--brand-primary); margin-bottom: 0.5rem;">Contact Us</h3>
+        <p style="margin-bottom: 0.75rem;">
+            Have questions about the Glass Desk prototype, academic demonstration, or workflow design? Reach out to our project team:
+        </p>
+        <div style="font-size: 0.92rem; display: grid; gap: 0.45rem;">
+            <div><strong>Project Team:</strong> Muhammad Asaam, Muhammad Muawiz, Muhammad Mamoon, Yahya Bhatti</div>
+            <div><strong>Email:</strong> <a href="mailto:glassdesk.project@example.local">glassdesk.project@example.local</a></div>
+            <div><strong>Department Support:</strong> Civic Grievance Prototype &bull; University Academic Track</div>
+        </div>
+        <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <a asp-controller="Home" asp-action="Track" class="btn btn-primary btn-sm">Track a Complaint</a>
+            <a asp-controller="Account" asp-action="Register" class="btn btn-secondary btn-sm">Citizen Register</a>
+        </div>
+    </div>
+</div>

@@ -17,11 +17,11 @@
     <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem;">
         @if (Model.Numerator.HasValue && Model.Unit == "%")
         {
-            <span>@Model.Numerator.Value.ToString("0") / @Model.Denominator (min n=@Model.MinSampleThreshold)</span>
+            <span>@Model.Numerator.Value.ToString("0") of @Model.Denominator cases compliant</span>
         }
         else
         {
-            <span>Sample n=@Model.SampleCount (denom=@Model.Denominator, min=@Model.MinSampleThreshold)</span>
+            <span>Evaluated across @Model.SampleCount cases</span>
         }
     </div>
 </div>

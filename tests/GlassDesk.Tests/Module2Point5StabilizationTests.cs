@@ -405,13 +405,9 @@ public class Module2Point5StabilizationTests
     {
         var loginPath = Path.Combine(FindRepoRoot(), "src", "GlassDesk.Web", "Views", "Account", "Login.cshtml");
         var loginMarkup = await File.ReadAllTextAsync(loginPath);
-        Assert.Contains("@inject IWebHostEnvironment Env", loginMarkup);
-        Assert.Contains("@if (Env.IsDevelopment())", loginMarkup);
-
-        var devGuardIndex = loginMarkup.IndexOf("@if (Env.IsDevelopment())", StringComparison.Ordinal);
-        var demoPasswordIndex = loginMarkup.IndexOf("GlassDesk2026!Pass", StringComparison.Ordinal);
-        Assert.True(devGuardIndex >= 0 && demoPasswordIndex > devGuardIndex,
-            "Demo credentials must appear strictly inside the @if (Env.IsDevelopment()) block.");
+        Assert.DoesNotContain("GlassDesk2026!Pass", loginMarkup, StringComparison.Ordinal);
+        Assert.DoesNotContain("citizen@glassdesk.local", loginMarkup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("admin@glassdesk.local", loginMarkup, StringComparison.OrdinalIgnoreCase);
 
         var tempDbName = $"glassdeskdb_m25_seed_{Guid.NewGuid():N}";
         var settings = Options.Create(new MongoDbSettings

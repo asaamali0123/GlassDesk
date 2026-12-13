@@ -17,11 +17,22 @@
             <p style="margin-bottom: 0;">Assigned workload, pending/in-progress cases, acknowledgment and resolution targets, and performance indicators.</p>
         </div>
 
-        @if (r != null)
+        @if (r != null && dept != null)
         {
-            <a asp-action="PrintReport" asp-route-fromDate="@fromStr" asp-route-toDate="@toStr" asp-route-departmentId="@Model.SelectedDepartmentId" target="_blank" class="btn btn-secondary">
-                🖨 Print / PDF Report
-            </a>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <a asp-action="ExportCsv"
+                   asp-route-fromDate="@fromStr"
+                   asp-route-toDate="@toStr"
+                   class="btn btn-primary">
+                    Download Department CSV
+                </a>
+                <a asp-action="PrintReport"
+                   asp-route-fromDate="@fromStr"
+                   asp-route-toDate="@toStr"
+                   class="btn btn-secondary">
+                    Print / PDF Report
+                </a>
+            </div>
         }
     </div>
 
@@ -47,8 +58,8 @@
 
     @if (Model.IsServiceOffline)
     {
-        <div class="card" style="border-left: 4px solid var(--warn); background: var(--status-verification-bg); padding: 1.25rem; text-align: center;">
-            <h3 style="color: var(--warn); margin-bottom: 0.5rem;">Analytics Service Offline</h3>
+        <div class="card" style="border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 1.25rem; text-align: center;">
+            <h3 style="color: #fbbf24; margin-bottom: 0.5rem;">Analytics Service Offline</h3>
             <p style="color: var(--text-secondary); max-width: 550px; margin: 0 auto;">
                 The Python FastAPI IDS analytics service is not responding at port 8001. Ensure Python uvicorn is running.
             </p>
@@ -56,9 +67,19 @@
     }
     else if (!string.IsNullOrEmpty(Model.ErrorMessage))
     {
-        <div class="card" style="border-left: 4px solid var(--bad);">
-            <strong style="color: var(--bad);">Analytics Error:</strong>
+        <div class="card" style="border-left: 4px solid #ef4444;">
+            <strong style="color: #f87171;">Analytics Error:</strong>
             <span style="margin-left: 0.35rem;">@Model.ErrorMessage</span>
+        </div>
+    }
+    else if (r != null && dept == null)
+    {
+        <!-- Empty State Fallback (Prevents Blank Screen) -->
+        <div class="card" style="text-align: center; padding: 3rem 1.5rem;">
+            <h3 style="color: var(--text-primary); margin-bottom: 0.45rem;">No Analytics Recorded for @Model.UserDepartmentName</h3>
+            <p style="color: var(--text-muted); max-width: 520px; margin: 0 auto;">
+                There are no historical complaints recorded for your department in the selected date range. Performance indicators will activate as complaints are processed and resolved.
+            </p>
         </div>
     }
     else if (r != null && dept != null)
@@ -79,11 +100,11 @@
             </div>
         </div>
 
-        <!-- 7 Indicators Grid -->
+        <!-- 7 Indicators Grid (Clean Numbers, Zero Formulas) -->
         <div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem;">
-            <div class="card-header">
+            <div class="card-header" style="margin-bottom: 1rem;">
                 <h3 style="margin-bottom: 0.2rem;">Department Performance Indicators</h3>
-                <p style="margin-bottom: 0; font-size: 0.85rem;">Normalized scores and operational metrics for @dept.DepartmentName.</p>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">Operational quality metrics and SLA performance for @dept.DepartmentName.</p>
             </div>
 
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
@@ -96,5 +117,155 @@
                 <partial name="_IndicatorCardPartial" model="dept.Indicators.WorkloadManagement" />
             </div>
         </div>
+
+        <!-- Department Charts -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+            <div class="card" style="padding: 1.25rem;">
+                <h3 style="margin-bottom: 0.35rem; font-size: 1.05rem;">Department Status Distribution</h3>
+                @if (r.StatusDistribution.Count == 0)
+                {
+                    <p style="color: var(--text-muted); margin: 2rem 0; text-align: center;">No records available.</p>
+                }
+                else
+                {
+                    <div style="position: relative; height: 260px; width: 100%;">
+                        <canvas id="deptStatusChart"></canvas>
+                    </div>
+                }
+            </div>
+
+            <div class="card" style="padding: 1.25rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                    <h3 style="margin: 0; font-size: 1.05rem;">Department Trends</h3>
+                    <div style="display: flex; gap: 0.35rem;">
+                        <button type="button" id="btnDeptMonthly" class="btn btn-primary" style="padding: 0.25rem 0.6rem; font-size: 0.78rem;">Monthly</button>
+                        <button type="button" id="btnDeptQuarterly" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.78rem;">Quarterly</button>
+                    </div>
+                </div>
+                @if (r.MonthlyTrends.Count == 0 && r.QuarterlyTrends.Count == 0)
+                {
+                    <p style="color: var(--text-muted); margin: 2rem 0; text-align: center;">No trend periods available.</p>
+                }
+                else
+                {
+                    <div style="position: relative; height: 260px; width: 100%;">
+                        <canvas id="deptTrendChart"></canvas>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (r.CategoryTrends.Count > 0)
+        {
+            <div class="card" style="padding: 1.25rem; overflow-x: auto;">
+                <h3 style="margin-bottom: 0.5rem; font-size: 1.05rem;">Category Workload Breakdown</h3>
+                <table class="data-table" style="margin-top: 0;">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Total</th>
+                            <th>Confirmed / Upheld</th>
+                            <th>Active Open</th>
+                            <th>Median Res Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cat in r.CategoryTrends)
+                        {
+                            <tr>
+                                <td><strong>@cat.CategoryName</strong></td>
+                                <td>@cat.TotalComplaints</td>
+                                <td>@cat.ConfirmedOrUpheldCount</td>
+                                <td>@cat.ActiveOpenCount</td>
+                                <td>@(cat.MedianResolutionHours.HasValue ? (cat.MedianResolutionHours.Value.ToString("F1") + "h") : "N/A")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     }
 </div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    @if (r != null && dept != null)
+    {
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                if (typeof Chart === 'undefined') return;
+                const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+                const textColor = isDark ? '#94a3b8' : '#475569';
+                const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
+
+                const statusEl = document.getElementById('deptStatusChart');
+                const statusData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.StatusDistribution));
+                if (statusEl && statusData.length > 0) {
+                    new Chart(statusEl.getContext('2d'), {
+                        type: 'doughnut',
+                        data: {
+                            labels: statusData.map(s => s.status_name),
+                            datasets: [{
+                                data: statusData.map(s => s.count),
+                                backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#64748b'],
+                                borderWidth: 1,
+                                borderColor: isDark ? '#131b2b' : '#ffffff'
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: { legend: { position: 'bottom', labels: { color: textColor, font: { size: 11 } } } }
+                        }
+                    });
+                }
+
+                const trendEl = document.getElementById('deptTrendChart');
+                const monthlyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.MonthlyTrends));
+                const quarterlyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(r.QuarterlyTrends));
+                let trendChart = null;
+
+                function renderTrend(mode) {
+                    if (!trendEl) return;
+                    const series = mode === 'quarterly' ? quarterlyData : monthlyData;
+                    if (trendChart) trendChart.destroy();
+                    trendChart = new Chart(trendEl.getContext('2d'), {
+                        type: 'line',
+                        data: {
+                            labels: series.map(m => m.period_label),
+                            datasets: [
+                                { label: 'Received', data: series.map(m => m.total_received), borderColor: '#3b82f6', fill: false, tension: 0.2 },
+                                { label: 'Confirmed/Upheld', data: series.map(m => m.confirmed_or_upheld_count), borderColor: '#10b981', fill: false, tension: 0.2 }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                x: { ticks: { color: textColor }, grid: { color: gridColor } },
+                                y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true }
+                            },
+                            plugins: { legend: { position: 'top', labels: { color: textColor } } }
+                        }
+                    });
+                }
+
+                renderTrend('monthly');
+                const btnM = document.getElementById('btnDeptMonthly');
+                const btnQ = document.getElementById('btnDeptQuarterly');
+                if (btnM && btnQ) {
+                    btnM.addEventListener('click', () => {
+                        btnM.className = 'btn btn-primary';
+                        btnQ.className = 'btn btn-secondary';
+                        renderTrend('monthly');
+                    });
+                    btnQ.addEventListener('click', () => {
+                        btnQ.className = 'btn btn-primary';
+                        btnM.className = 'btn btn-secondary';
+                        renderTrend('quarterly');
+                    });
+                }
+            });
+        </script>
+    }
+}

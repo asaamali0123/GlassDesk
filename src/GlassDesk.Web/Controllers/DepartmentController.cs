@@ -72,7 +72,6 @@ public class DepartmentController : Controller
             .Find(allActiveFilter)
             .ToListAsync();
 
-        // DSA Component A: Build CustomBinaryHeap Priority Queue from active department complaints
         var priorityQueue = ComplaintPriorityQueue.FromComplaints(allActiveComplaints);
         var heapOrderedComplaints = priorityQueue.ToOrderedList();
         var nextTask = priorityQueue.IsEmpty ? null : priorityQueue.Peek();
@@ -83,7 +82,6 @@ public class DepartmentController : Controller
             .Select(c => c.Id)
             .ToHashSet();
 
-        // DSA Component C: In-Memory Search & Sorting over already loaded authorized collection
         var searchedComplaints = ComplaintSearchEngine.SearchComplaints(heapOrderedComplaints, q, filter == "overdue" ? null : filter, priority);
         var normalizedFilter = filter?.ToLowerInvariant();
         var filteredComplaints = normalizedFilter switch
@@ -152,6 +150,23 @@ public class DepartmentController : Controller
 
         TempData["SuccessMessage"] = $"Complaint {result.Value!.PublicComplaintId} acknowledged. Work is now InProgress.";
         return RedirectToAction(nameof(Details), new { id = result.Value.PublicComplaintId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectTransfer(string id, string rejectionReason, string? internalNotes)
+    {
+        var input = new RejectTransferInput(id, rejectionReason, internalNotes);
+        var result = await _workflowService.RejectTransferAsync(input, User);
+
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        TempData["SuccessMessage"] = $"Complaint {result.Value!.PublicComplaintId} transfer was rejected and returned to {result.Value.AssignedDepartmentName}.";
+        return RedirectToAction(nameof(Queue));
     }
 
     [HttpPost]
@@ -285,7 +300,7 @@ public class DepartmentController : Controller
 
         if (complaint.Status == ComplaintStatus.Transferred)
         {
-            TempData["ErrorMessage"] = "This complaint is in 'Transferred' status and must be acknowledged before it can be transferred again.";
+            TempData["ErrorMessage"] = "This complaint is in 'Transferred' status and must be acknowledged or returned to sender from complaint details before another transfer can occur.";
             return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
         }
 

@@ -15,5 +15,8 @@ public class HomeDashboardViewModel
         : 0;
 
     public IdsSevenIndicatorsDto? PublicIndicators { get; set; }
+    public List<IdsPeriodTrendBucketDto> PublicMonthlyTrends { get; set; } = new();
+    public List<IdsAreaSummaryDto> PublicAreaSummaries { get; set; } = new();
+    public int MinSampleThreshold { get; set; } = 5;
     public bool IsAnalyticsOnline { get; set; }
 }

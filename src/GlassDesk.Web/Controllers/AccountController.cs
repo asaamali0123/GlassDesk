@@ -37,7 +37,7 @@ public class AccountController : Controller
     }
 
     [HttpGet]
-    public IActionResult Login(string? returnUrl = null)
+    public IActionResult Login(string? returnUrl = null, string? type = null)
     {
         if (User.Identity?.IsAuthenticated == true)
         {
@@ -45,7 +45,15 @@ public class AccountController : Controller
         }
 
         ViewData["ReturnUrl"] = returnUrl;
-        return View(new LoginViewModel { ReturnUrl = returnUrl });
+        var initialType = string.Equals(type?.Trim(), "staff", StringComparison.OrdinalIgnoreCase)
+            ? "staff"
+            : "citizen";
+
+        return View(new LoginViewModel
+        {
+            ReturnUrl = returnUrl,
+            AccountType = initialType
+        });
     }
 
     [HttpPost]
@@ -111,11 +119,30 @@ public class AccountController : Controller
             return View(model);
         }
 
-        // 4. Successful Authentication: Clear failed counters immediately
+        // 4. Role-Based Account Type Boundary Enforcement
+        var isCitizenAttempt = string.Equals(model.AccountType?.Trim(), "citizen", StringComparison.OrdinalIgnoreCase);
+
+        if (isCitizenAttempt && user.Role != UserRole.Citizen)
+        {
+            _logger.LogWarning("Staff user {Email} ({Role}) attempted login via Citizen tab.", user.Email, user.Role);
+            ModelState.AddModelError(string.Empty,
+                "This account is registered as Staff/Official. Please switch to the 'Staff & Officials' tab to sign in.");
+            return View(model);
+        }
+
+        if (!isCitizenAttempt && user.Role == UserRole.Citizen)
+        {
+            _logger.LogWarning("Citizen user {Email} ({Role}) attempted login via Staff tab.", user.Email, user.Role);
+            ModelState.AddModelError(string.Empty,
+                "This account is registered as a Citizen. Please switch to the 'Citizen' tab to sign in.");
+            return View(model);
+        }
+
+        // 5. Successful Authentication: Clear failed counters immediately
         _memoryCache.Remove(failureCountKey);
         _memoryCache.Remove(lockoutKey);
 
-        // 5. Issue Authentication Claims
+        // 6. Issue Authentication Claims
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id),
@@ -146,6 +173,9 @@ public class AccountController : Controller
             return user.Role switch
             {
                 UserRole.VerificationOfficer => RedirectToAction("Queue", "Verification"),
+                UserRole.DepartmentOfficer => RedirectToAction("Queue", "Department"),
+                UserRole.Supervisor => RedirectToAction("Reviews", "Supervisor"),
+                UserRole.Administrator => RedirectToAction("Staff", "Admin"),
                 UserRole.Citizen => RedirectToAction("MyComplaints", "Citizen"),
                 _ => RedirectToAction("Index", "Home")
             };
