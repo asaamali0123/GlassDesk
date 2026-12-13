@@ -145,3 +145,4 @@ dotnet run --project src\GlassDesk.Web --launch-profile https
 - **Check Scope:** Dual-process live HTTP integration was verified programmatically across Python `:8001` and ASP.NET Core MVC `:5278`; interactive Chrome visual verification remains recommended when Chrome DevTools is available.
 
 <!-- Contribution update: Yahya networking trace 1 -->
+<!-- Contribution update: Yahya networking trace 2 -->
