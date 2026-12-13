@@ -26,3 +26,4 @@ A transparent, accountable citizen complaint-management and public service verif
 3. Run application: `dotnet run --project src/GlassDesk.Web`
 
 <!-- Contribution update: Muawiz architectural audit trace 1 -->
+<!-- Contribution update: Muawiz architectural audit trace 2 -->
