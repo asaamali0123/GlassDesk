@@ -29,13 +29,10 @@ public class AnalyticsOrchestrationService : IAnalyticsOrchestrationService
         var isSupervisor = user != null && user.IsInRole(UserRole.Supervisor.ToString());
         var isDeptOfficer = user != null && user.IsInRole(UserRole.DepartmentOfficer.ToString());
 
-        // 1. Dataset Provenance Authorization
-        // Only Administrator may query the synthetic benchmark dataset; all others are strictly forced to "real"
         var effectiveDataset = (isAdmin && query.Dataset.Equals("synthetic", StringComparison.OrdinalIgnoreCase))
             ? "synthetic"
             : "real";
 
-        // 2. Department Scoping Enforcement
         string? effectiveDeptId = null;
         if (isDeptOfficer)
         {
@@ -49,11 +46,9 @@ public class AnalyticsOrchestrationService : IAnalyticsOrchestrationService
         }
         else if (isAdmin || isSupervisor)
         {
-            // Administrator and Supervisor can view all or filter by a specific department
             effectiveDeptId = string.IsNullOrWhiteSpace(query.DepartmentId) ? null : query.DepartmentId.Trim();
         }
 
-        // 3. Construct authorized outbound query
         var authorizedRequest = new IdsAnalyticsQueryRequest(
             Dataset: effectiveDataset,
             FromUtc: query.FromUtc,
@@ -71,26 +66,27 @@ public class AnalyticsOrchestrationService : IAnalyticsOrchestrationService
 
         var report = clientResult.Value;
 
-        // 4. Role-Based Composite Score and Detail Stripping
         if (isAdmin)
         {
-            // Administrator receives full report including composite scores (if coverage complete)
             return WorkflowResult<IdsAnalyticsReportDto>.Ok(report);
         }
 
-        // Public, Department Officer, and Supervisor MUST NOT receive the weighted composite score
         var scrubbedOverall = (IdsCompositeScoreDto?)null;
         var scrubbedDepts = report.Departments.Select(d => d with
         {
             CompositeScore = null
         }).ToList();
 
-        // If Department Officer, filter the department array to own department only
         if (isDeptOfficer)
         {
+            var officerDeptName = user?.FindFirstValue("DepartmentName");
+            var officerDeptCode = user?.FindFirstValue("DepartmentCode");
+
             scrubbedDepts = scrubbedDepts
-                .Where(d => d.DepartmentId.Equals(effectiveDeptId, StringComparison.OrdinalIgnoreCase) ||
-                            d.DepartmentCode.Equals(user?.FindFirstValue("DepartmentCode"), StringComparison.OrdinalIgnoreCase))
+                .Where(d =>
+                    (!string.IsNullOrEmpty(effectiveDeptId) && d.DepartmentId.Equals(effectiveDeptId, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(officerDeptCode) && d.DepartmentCode.Equals(officerDeptCode, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(officerDeptName) && d.DepartmentName.Equals(officerDeptName, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
         }
 

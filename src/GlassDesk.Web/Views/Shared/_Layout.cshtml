@@ -17,10 +17,10 @@
     <title>@ViewData["Title"] - Glass Desk</title>
 
     <script>
-        (function () {
-            const savedTheme = localStorage.getItem('glassdesk-theme-v2') || 'light';
-            document.documentElement.setAttribute('data-theme', savedTheme);
-        })();
+            (function () {
+                const savedTheme = localStorage.getItem('glassdesk-theme-v2') || 'light';
+                document.documentElement.setAttribute('data-theme', savedTheme);
+            })();
     </script>
 
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
@@ -179,35 +179,35 @@
     <button type="button" id="toTop" aria-label="Back to top">&#8593;</button>
 
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const toggleBtn = document.getElementById('themeToggleBtn');
-            const toggleIcon = document.getElementById('themeToggleIcon');
-            const toggleText = document.getElementById('themeToggleText');
+            document.addEventListener('DOMContentLoaded', () => {
+                const toggleBtn = document.getElementById('themeToggleBtn');
+                const toggleIcon = document.getElementById('themeToggleIcon');
+                const toggleText = document.getElementById('themeToggleText');
 
-            function updateToggleUI(theme) {
-                if (!toggleIcon || !toggleText) return;
-                if (theme === 'light') {
-                    toggleIcon.innerHTML = '&#9789;';
-                    toggleText.textContent = 'Dark';
-                } else {
-                    toggleIcon.innerHTML = '&#9728;';
-                    toggleText.textContent = 'Light';
+                function updateToggleUI(theme) {
+                    if (!toggleIcon || !toggleText) return;
+                    if (theme === 'light') {
+                        toggleIcon.innerHTML = '&#9789;';
+                        toggleText.textContent = 'Dark';
+                    } else {
+                        toggleIcon.innerHTML = '&#9728;';
+                        toggleText.textContent = 'Light';
+                    }
                 }
-            }
 
-            const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
-            updateToggleUI(currentTheme);
+                const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+                updateToggleUI(currentTheme);
 
-            if (toggleBtn) {
-                toggleBtn.addEventListener('click', () => {
-                    const activeTheme = document.documentElement.getAttribute('data-theme') || 'light';
-                    const newTheme = activeTheme === 'dark' ? 'light' : 'dark';
-                    document.documentElement.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('glassdesk-theme-v2', newTheme);
-                    updateToggleUI(newTheme);
-                });
-            }
-        });
+                if (toggleBtn) {
+                    toggleBtn.addEventListener('click', () => {
+                        const activeTheme = document.documentElement.getAttribute('data-theme') || 'light';
+                        const newTheme = activeTheme === 'dark' ? 'light' : 'dark';
+                        document.documentElement.setAttribute('data-theme', newTheme);
+                        localStorage.setItem('glassdesk-theme-v2', newTheme);
+                        updateToggleUI(newTheme);
+                    });
+                }
+            });
     </script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/access.js" asp-append-version="true"></script>

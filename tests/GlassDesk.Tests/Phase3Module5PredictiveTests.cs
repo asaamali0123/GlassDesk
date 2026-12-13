@@ -802,7 +802,7 @@ public class Phase3Module5PredictiveTests
 
         var partialHtml = File.ReadAllText(views[2]);
         Assert.Contains("Never Auto-Applies", partialHtml);
-        Assert.Contains("ThresholdPolicy", partialHtml);
+        Assert.Contains("Advisory Only", partialHtml);
 
         var layoutHtml = File.ReadAllText(Path.Combine(root, "src", "GlassDesk.Web", "Views", "Shared", "_Layout.cshtml"));
         Assert.Contains("asp-controller=\"Predictions\" asp-action=\"Department\"", layoutHtml);
