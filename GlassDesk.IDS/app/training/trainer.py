@@ -194,8 +194,11 @@ class ModelTrainer:
         ).fillna(default_prior).to_numpy()
 
         base_clf = HistGradientBoostingClassifier(
-            max_iter=120,
-            learning_rate=0.06,
+            max_iter=80,
+            learning_rate=0.03,
+            max_depth=3,
+            min_samples_leaf=30,
+            l2_regularization=5.0,
             class_weight="balanced",
             random_state=self.config.random_state,
         )
@@ -356,8 +359,11 @@ class ModelTrainer:
 
         model = HistGradientBoostingRegressor(
             loss="poisson",
-            max_iter=100,
-            learning_rate=0.08,
+            max_iter=80,
+            learning_rate=0.03,
+            max_depth=3,
+            min_samples_leaf=25,
+            l2_regularization=5.0,
             random_state=self.config.random_state,
         )
         model.fit(X_train, y_train)

@@ -6,9 +6,9 @@
     "model_name": "delay_risk_classifier",
     "model_version": "1.0.0",
     "feature_schema_version": "1.0.0",
-    "training_timestamp_utc": "2026-12-13T17:01:06.678055Z",
+    "training_timestamp_utc": "2026-12-13T21:18:44.383125Z",
     "training_sample_count": 3500,
-    "checksum_sha256": "e3d5af1f34bb349b76da0b7128f9b28f81bb544cbda9fba1fbc40834a2cdde10"
+    "checksum_sha256": "be9b32db7ce884bbbfd3a7d66c6c679aafdffde47679c393a360aec541bca3ab"
   },
   "algorithm_name": "CalibratedClassifierCV(FrozenEstimator(HistGradientBoostingClassifier), method='sigmoid')",
   "hyperparameters": {
@@ -67,13 +67,13 @@
   "target_name": "is_sla_breached",
   "metrics": {
     "metric_name": "pr_auc",
-    "primary_metric_value": 0.201,
-    "baseline_metric_value": 0.2166,
-    "is_better_than_baseline": false,
+    "primary_metric_value": 0.3039,
+    "baseline_metric_value": 0.2132,
+    "is_better_than_baseline": true,
     "additional_metrics": {
-      "recall": 0.0,
-      "f2_score": 0.0,
-      "brier_score": 0.1713
+      "recall": 0.0091,
+      "f2_score": 0.0113,
+      "brier_score": 0.1663
     },
     "evaluation_sample_count": 536
   },
