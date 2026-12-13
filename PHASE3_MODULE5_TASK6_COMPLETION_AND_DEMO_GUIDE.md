@@ -143,3 +143,5 @@ dotnet run --project src\GlassDesk.Web --launch-profile https
 - **Python Test Suite (`pytest -v` in `GlassDesk.IDS/`):** `88 passed, 0 failed, 0 skipped`.
 - **Observed Python Deprecation Warnings:** `2,679` upstream `joblib/numpy_pickle.py` `DeprecationWarning` messages occur when deserializing existing `.joblib` model pickles under NumPy `2.5+` (existing approved artifacts were intentionally preserved).
 - **Check Scope:** Dual-process live HTTP integration was verified programmatically across Python `:8001` and ASP.NET Core MVC `:5278`; interactive Chrome visual verification remains recommended when Chrome DevTools is available.
+
+<!-- Contribution update: Yahya networking trace 1 -->
