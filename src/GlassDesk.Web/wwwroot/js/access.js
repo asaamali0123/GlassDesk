@@ -1,6 +1,128 @@
 (() => {
-const T = `Home=ہوم;Submit Complaint=شکایت درج کریں;File Complaint=شکایت درج کریں;File a Civic Complaint=شہری شکایت درج کریں;My Complaints=میری شکایات;Track Complaint=شکایت کی پیروی;Verification Queue=تصدیق کی فہرست;Department Tasks=محکمانہ کام;Disputes & Overdue=اعتراضات اور تاخیر;Disputes & Reopenings=اعتراضات اور دوبارہ کھولنا;Transfer Oversight=منتقلی کی نگرانی;Analytics=تجزیات;Predictions=پیش گوئیاں;Reports=رپورٹس;Staff=عملہ;SLA Settings=ایس ایل اے ترتیبات;Audit Logs=آڈٹ لاگز;Alerts=اطلاعات;Sign In=لاگ اِن;Sign Out=لاگ آؤٹ;Citizen Register=شہری رجسٹریشن;Dark=گہرا;Light=روشن;Every Concern. Clear Progress.=ہر مسئلہ، واضح پیش رفت;Every Concern,=ہر مسئلہ،;Clear Progress=واضح پیش رفت;Your online one-window for civic complaints=شہری شکایات کے لیے آپ کی آن لائن ون ونڈو;Explore Services=خدمات دیکھیں;Explore=دیکھیں;Available Services=دستیاب خدمات;Cleanliness & Parks=صفائی اور پارک;Water & Sewerage=پانی اور سیوریج;Public Health=صحتِ عامہ;Schools=اسکول;Roads & Traffic=سڑکیں اور ٹریفک;Complaint Tracking=شکایت کی پیروی;now on Glass Desk=اب گلاس ڈیسک پر;File a complaint online=آن لائن شکایت درج کریں;Track progress step by step=ہر مرحلے کی پیش رفت دیکھیں;Confirm or dispute the resolution=حل کی تصدیق کریں یا اعتراض کریں;✓ Verified=✓ تصدیق شدہ;⟳ In progress=⟳ کام جاری;★ Resolved=★ حل شدہ;SUBMITTED=جمع شدہ;ASSIGNED=تفویض شدہ;RESOLVED=حل شدہ;Submitted=جمع شدہ;Resolved=حل شدہ;Status=حالت;Current Status=موجودہ حالت;Reference ID=حوالہ نمبر;Action=کارروائی;Cancel=منسوخ;Filter=فلٹر;Clear=صاف کریں;Complaint=شکایت;Department=محکمہ;Complaint Title=شکایت کا عنوان;Civic Category=زمرہ;Approximate Area / Locality=علاقہ / محلہ;Perceived Urgency=فوری نوعیت;Issue Description=مسئلے کی تفصیل;Supporting Evidence Files (Optional)=ثبوت کی فائلیں (اختیاری);Evidence Caption / Context (Optional)=ثبوت کی وضاحت (اختیاری);Email Address=ای میل;Password=پاس ورڈ;Confirm Password=پاس ورڈ دوبارہ لکھیں;Full Name=پورا نام;No Complaints Filed Yet=ابھی کوئی شکایت درج نہیں;No Notifications Yet=ابھی کوئی اطلاع نہیں;Queue is Empty=فہرست خالی ہے;Mark Read=پڑھا ہوا;In-App Notifications=اطلاعات;Details →=تفصیل ←;Track Complaint →=پیروی کریں ←;Next=آگے;Back=پیچھے;The problem=مسئلہ;Place and details=جگہ اور تفصیل;Photos and send=تصاویر اور ارسال;Help=مدد;How can we help?=ہم کیسے مدد کریں؟;How do I file a complaint?=شکایت کیسے درج کروں؟;Sign in as a citizen, choose Submit Complaint and follow the three steps.=بطور شہری لاگ اِن کریں، شکایت درج کریں چنیں اور تین مراحل مکمل کریں۔;How do I check progress?=پیش رفت کیسے دیکھوں؟;Open My Complaints and select your complaint to see its history.=میری شکایات کھولیں اور تفصیل دیکھنے کے لیے اپنی شکایت منتخب کریں۔;What if the problem is not fixed?=اگر مسئلہ حل نہ ہو؟;Open the resolved complaint and dispute the resolution. A supervisor will review it.=حل شدہ شکایت کھول کر اعتراض کریں۔ سپروائزر اس کا جائزہ لے گا۔;Close=بند کریں`;
-const map = new Map(T.split(';').map(p => p.split('=')));
+const T = `Home=ہوم;` +
+`About Us=ہمارے بارے میں;` +
+`About Glass Desk=گلاس ڈیسک کے بارے میں;` +
+`Submit Complaint=شکایت درج کریں;` +
+`File Complaint=شکایت درج کریں;` +
+`File a Civic Complaint=شہری شکایت درج کریں;` +
+`My Complaints=میری شکایات;` +
+`Track Complaint=شکایت کی پیروی;` +
+`Verification Queue=تصدیق کی فہرست;` +
+`Department Tasks=محکمانہ کام;` +
+`Disputes & Overdue=اعتراضات اور تاخیر;` +
+`Disputes & Reopenings=اعتراضات اور دوبارہ کھولنا;` +
+`Transfer Oversight=منتقلی کی نگرانی;` +
+`Analytics=تجزیات;` +
+`Predictions=پیش گوئیاں;` +
+`Reports=رپورٹس;` +
+`Staff=عملہ;` +
+`Staff & Officials=افسران و عملہ;` +
+`Municipal Staff=محکمانہ عملہ;` +
+`SLA Settings=ایس ایل اے ترتیبات;` +
+`Audit Logs=آڈٹ لاگز;` +
+`Alerts=اطلاعات;` +
+`Sign In=لاگ ان;` +
+`Sign Out=لاگ آؤٹ;` +
+`Citizen Register=شہری رجسٹریشن;` +
+`Dark=گہرا;` +
+`Light=روشن;` +
+`Every Concern. Clear Progress.=ہر مسئلہ، واضح پیش رفت۔;` +
+`Every Concern,=ہر مسئلہ،;` +
+`Clear Progress=واضح پیش رفت;` +
+`Clear Progress.=واضح پیش رفت۔;` +
+`Your online one-window for civic complaints=شہری شکایات کے لیے آپ کی آن لائن ون ونڈو;` +
+`Explore Services=خدمات دیکھیں;` +
+`Explore=دیکھیں;` +
+`Available Services=دستیاب خدمات;` +
+`Cleanliness & Parks=صفائی اور پارک;` +
+`Water & Sewerage=پانی اور سیوریج;` +
+`Public Health=صحتِ عامہ;` +
+`Schools=اسکول;` +
+`Roads & Traffic=سڑکیں اور ٹریفک;` +
+`How Glass Desk Works=گلاس ڈیسک کیسے کام کرتا ہے;` +
+`How It Works=طریقہ کار;` +
+`Submit Complaint=شکایت درج کریں;` +
+`Verify & Assign=تصدیق اور تفویض;` +
+`Resolve with Evidence=ثبوت کے ساتھ حل;` +
+`7-Day Citizen Review=سات روزہ شہری جائزہ;` +
+`Complaint Tracking=شکایت کی پیروی;` +
+`now on Glass Desk=اب گلاس ڈیسک پر;` +
+`File a complaint online=آن لائن شکایت درج کریں;` +
+`Track progress step by step=ہر مرحلے کی پیش رفت دیکھیں;` +
+`Confirm or dispute the resolution=حل کی تصدیق کریں یا اعتراض کریں;` +
+`Public Civic Accountability Snapshot=عوامی احتساب کا جائزہ;` +
+`Total Complaints Logged=کل درج شدہ شکایات;` +
+`Closed / Resolved Cases=حل شدہ شکایات;` +
+`Average Satisfaction Rating=شہری اطمینان کی اوسط;` +
+`Satisfaction Responses=اطمینان کے جوابات;` +
+`Public Service Performance Stats=عوامی سروس کی کارکردگی کے اعداد و شمار;` +
+`Public Monthly Complaint Trends=ماہانہ شکایات کے رجحانات;` +
+`Area-Level Summary (Anonymized)=علاقائی خلاصہ (محفوظ و گمنام);` +
+`Operational Performance Dashboard=آپریشنل کارکردگی کا ڈیش بورڈ;` +
+`Department Performance Indicators=محکمانہ کارکردگی کے اشاریے;` +
+`Department Status Distribution=محکمانہ شکایات کی صورتحال;` +
+`Department Trends=محکمانہ رجحانات;` +
+`Category Workload Breakdown=زمرہ وار کام کا بوجھ;` +
+`Download Department CSV=محکمہ کی سی ایس وی ڈاؤن لوڈ کریں;` +
+`Download Analytics CSV=تجزیاتی سی ایس وی ڈاؤن لوڈ کریں;` +
+`Print / PDF Report=رپورٹ پرنٹ یا پی ڈی ایف;` +
+`Apply Filters=فلٹر لگائیں;` +
+`Reset=ری سیٹ;` +
+`Department Forecast & SLA Outlook=پیش گوئی اور سروس کے اہداف;` +
+`Refresh Forecasts=پیش گوئیاں تازہ کریں;` +
+`SLA / Due-Date Breach Risk & Active Watchlist=ایس ایل اے خطرہ اور زیر نگرانی شکایات;` +
+`Active Complaints SLA Watchlist=اہم فعال شکایات کی واچ لسٹ;` +
+`Predicted At-Risk (Not Overdue)=متوقع خطرہ (وقت باقی);` +
+`Already Overdue (Breached)=تاخیر کا شکار شکایات;` +
+`High Risk=زیادہ خطرہ;` +
+`Medium Risk=درمیانہ خطرہ;` +
+`Low Risk=کم خطرہ;` +
+`Overdue=تاخیر;` +
+`Active=فعال;` +
+`Department Performance Trajectory=محکمانہ کارکردگی کا متوقع رجحان;` +
+`Acknowledge Transferred Work=منتقل شدہ شکایت وصول کریں;` +
+`Misrouted Transfer? Return to Sender=غلط تفویض؟ متعلقہ محکمہ کو واپس کریں;` +
+`Emergency Disclaimer=ہنگامی انتباہ;` +
+`Student Prototype Notice=تعلیمی پروٹوٹائپ نوٹس;` +
+`Privacy & Data Protection=رازداری اور ڈیٹا کا تحفظ;` +
+`Contact Us=ہم سے رابطہ کریں;` +
+`Privacy Policy=رازداری کی پالیسی;` +
+`✓ Verified=✓ تصدیق شدہ;` +
+`⟳ In progress=⟳ کام جاری;` +
+`★ Resolved=★ حل شدہ;` +
+`SUBMITTED=جمع شدہ;` +
+`ASSIGNED=تفویض شدہ;` +
+`RESOLVED=حل شدہ;` +
+`Status=حالت;` +
+`Current Status=موجودہ حالت;` +
+`Reference ID=حوالہ نمبر;` +
+`Action=کارروائی;` +
+`Cancel=منسوخ;` +
+`Filter=فلٹر;` +
+`Clear=صاف کریں;` +
+`Complaint=شکایت;` +
+`Department=محکمہ;` +
+`Complaint Title=شکایت کا عنوان;` +
+`Civic Category=زمرہ;` +
+`Approximate Area / Locality=علاقہ / محلہ;` +
+`Perceived Urgency=فوری نوعیت;` +
+`Issue Description=مسئلے کی تفصیل;` +
+`Email Address=ای میل;` +
+`Password=پاس ورڈ;` +
+`Confirm Password=پاس ورڈ دوبارہ لکھیں;` +
+`Full Name=پورا نام;` +
+`No Complaints Filed Yet=ابھی کوئی شکایت درج نہیں;` +
+`No Notifications Yet=ابھی کوئی اطلاع نہیں;` +
+`Queue is Empty=فہرست خالی ہے;` +
+`Next=آگے;` +
+`Back=پیچھے;` +
+`Close=بند کریں`;
+
+const map = new Map(T.split(';').map(p => {
+  const idx = p.indexOf('=');
+  return idx > 0 ? [p.slice(0, idx).trim(), p.slice(idx + 1).trim()] : null;
+}).filter(Boolean));
+
 const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
 const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -53,7 +175,8 @@ if (lang) {
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = walk.nextNode());) {
       if (n.parentElement && n.parentElement.closest('script,#lang,textarea')) continue;
-      const key = n.nodeValue.trim().replace(/\s+/g, ' '), hit = map.get(key);
+      const key = n.nodeValue.trim().replace(/\s+/g, ' ');
+      const hit = map.get(key);
       if (hit) n.nodeValue = n.nodeValue.replace(n.nodeValue.trim(), hit);
     }
     all('input[type=search]').forEach(e => e.placeholder = 'تلاش کریں...');

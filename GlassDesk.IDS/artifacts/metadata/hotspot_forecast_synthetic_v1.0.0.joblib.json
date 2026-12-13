@@ -6,7 +6,7 @@
     "model_name": "hotspot_forecaster",
     "model_version": "1.0.0",
     "feature_schema_version": "1.0.0",
-    "training_timestamp_utc": "2026-12-10T17:50:52.816161Z",
+    "training_timestamp_utc": "2026-12-13T17:01:07.692785Z",
     "training_sample_count": 2546,
     "checksum_sha256": "8401d166f8dc5aaabe8b4426bbf559316a864193c55c130bb0cb0bf136a67a17"
   },

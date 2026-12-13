@@ -68,7 +68,7 @@
             </div>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 1.25rem; align-items: start;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 1.25rem; align-items: start;">
             <div>
                 <h4 style="font-size: 0.92rem; margin-bottom: 0.5rem;">SLA Risk Distribution: Active vs. Overdue</h4>
                 <div style="position: relative; height: 260px; width: 100%;">
@@ -76,21 +76,19 @@
                 </div>
             </div>
 
-            <!-- Compact Scrollable Watchlist Table (Fixed Layout & Zero Overflow) -->
             <div>
                 <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.5rem;">
                     <h4 style="font-size: 0.92rem; margin: 0;">Active Complaints SLA Watchlist</h4>
                     <span style="font-size: 0.75rem; color: var(--text-muted);">Top @ov.ActiveRiskRows.Count cases</span>
                 </div>
                 <div style="max-height: 290px; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 8px;">
-                    <table class="data-table" data-no-search="true" style="margin-top: 0; font-size: 0.82rem; width: 100%;">
+                    <table class="data-table" data-no-search="true" style="margin-top: 0; font-size: 0.8rem; width: 100%;">
                         <thead style="position: sticky; top: 0; z-index: 2; background: var(--bg-surface);">
                             <tr>
                                 <th style="white-space: nowrap;">Complaint ID</th>
                                 <th style="white-space: nowrap;">SLA Due</th>
                                 <th style="white-space: nowrap;">Status</th>
                                 <th style="white-space: nowrap;">Risk Tier</th>
-                                <th>Advisory Notes</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -121,9 +119,6 @@
                                     </td>
                                     <td style="white-space: nowrap;">
                                         <span class="badge @riskBadge">@row.DisplayBadge</span>
-                                    </td>
-                                    <td style="font-size: 0.76rem; color: var(--text-secondary); max-width: 200px;">
-                                        @string.Join(" | ", row.ContributingFactors)
                                     </td>
                                 </tr>
                             }

@@ -6,7 +6,7 @@
     "model_name": "demand_forecaster",
     "model_version": "1.0.0",
     "feature_schema_version": "1.0.0",
-    "training_timestamp_utc": "2026-12-10T17:50:49.238158Z",
+    "training_timestamp_utc": "2026-12-13T17:01:04.859842Z",
     "training_sample_count": 14237,
     "checksum_sha256": "e00dd9f01a952744306575089fd84acbfcc04cbfce710ee559dbb53874a17eef"
   },

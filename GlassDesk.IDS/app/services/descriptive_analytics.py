@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.data.synthetic_catalog import (
     CATEGORIES,
     DEPARTMENTS,
+    DEPT_BY_CODE,
     DEPT_BY_ID,
     ComplaintStatus,
 )
@@ -227,10 +228,6 @@ class DescriptiveAnalyticsService:
         dataset: Literal["real", "synthetic"],
         curated_dir: Path | None = None,
     ) -> pd.DataFrame:
-        """
-        Load curated Parquet (or CSV fallback) strictly keeping real and synthetic separate.
-        Returns an empty DataFrame with CURATED_COLUMNS if no curated export exists yet.
-        """
         base_dir = curated_dir or get_settings().curated_data_path
         prefix = (
             "curated_synthetic_complaints"
@@ -316,11 +313,6 @@ class DescriptiveAnalyticsService:
         return rows
 
     def _determine_resolution_sla_outcome(self, r: NormalizedComplaintRow) -> bool | None:
-        """
-        Indicator 2 helper:
-        Use resolution_sla_met if valid; otherwise derive ONLY when valid deadline and
-        actual stop/resolution timestamp are both available.
-        """
         if r.resolution_sla_met is not None:
             return r.resolution_sla_met
 
@@ -338,12 +330,7 @@ class DescriptiveAnalyticsService:
     ) -> tuple[SevenIndicatorsBundle, CompositeScoreResult]:
         t = self.min_sample_threshold
 
-        # ------------------------------------------------------------------
         # Indicator 1: Complaint Resolution Rate (20%)
-        # Numerator: ResolvedCitizenConfirmed (10) + ResolvedSupervisorUpheld (15)
-        # Denominator: Total complaints excluding CancelledOrRejected (14)
-        # ClosedNoCitizenResponse (11) stays in denominator, excluded from numerator
-        # ------------------------------------------------------------------
         non_cancelled = [
             r for r in rows if r.status != int(ComplaintStatus.CANCELLED_OR_REJECTED)
         ]
@@ -375,9 +362,7 @@ class DescriptiveAnalyticsService:
             display_value=f"{ind1_val:.1f}%" if ind1_val is not None else f"N/A (n={ind1_denom})",
         )
 
-        # ------------------------------------------------------------------
         # Indicator 2: On-Time Resolution Rate (25%)
-        # ------------------------------------------------------------------
         sla_outcomes: list[bool] = []
         for r in rows:
             outcome = self._determine_resolution_sla_outcome(r)
@@ -404,10 +389,7 @@ class DescriptiveAnalyticsService:
             display_value=f"{ind2_val:.1f}%" if ind2_val is not None else f"N/A (n={ind2_denom})",
         )
 
-        # ------------------------------------------------------------------
-        # Indicator 3: Resolution Time (15%) — resolution_submitted - assigned
-        # Never substitute created_at for assigned_at; exclude negative/invalid
-        # ------------------------------------------------------------------
+        # Indicator 3: Resolution Time (15%)
         durations: list[float] = []
         excluded_invalid_durations = 0
         for r in rows:
@@ -458,11 +440,7 @@ class DescriptiveAnalyticsService:
             excluded_invalid_count=excluded_invalid_durations,
         )
 
-        # ------------------------------------------------------------------
         # Indicator 4: Overdue Complaint Percentage (15%)
-        # Active assigned complaints at as_of_utc with ack or resolution deadline passed
-        # Never double-count when both deadlines passed
-        # ------------------------------------------------------------------
         active_assigned = [r for r in rows if r.status in ACTIVE_ASSIGNED_STATUSES]
         ack_overdue_cnt = 0
         res_overdue_cnt = 0
@@ -512,11 +490,7 @@ class DescriptiveAnalyticsService:
             overdue_pct=ind4_val,
         )
 
-        # ------------------------------------------------------------------
-        # Indicator 5: Reopening Rate (10%) — Option A Finalized
-        # Denominator: unique complaints where status in {10, 11, 15} OR reopen_count > 0
-        # Numerator: unique complaints in denominator where reopen_count > 0
-        # ------------------------------------------------------------------
+        # Indicator 5: Reopening Rate (10%)
         reopen_eligible = [
             r for r in rows if (r.status in CLOSED_OUTCOME_STATUSES) or (r.reopen_count > 0)
         ]
@@ -540,9 +514,7 @@ class DescriptiveAnalyticsService:
             display_value=f"{ind5_val:.1f}%" if ind5_val is not None else f"N/A (n={ind5_denom})",
         )
 
-        # ------------------------------------------------------------------
-        # Indicator 6: Citizen Satisfaction (10%) — Valid ratings 1..5 only
-        # ------------------------------------------------------------------
+        # Indicator 6: Citizen Satisfaction (10%)
         eligible_closed = [r for r in rows if r.status in CLOSED_OUTCOME_STATUSES]
         valid_ratings: list[float] = []
         excluded_invalid_ratings = 0
@@ -596,10 +568,7 @@ class DescriptiveAnalyticsService:
             excluded_invalid_rating_count=excluded_invalid_ratings,
         )
 
-        # ------------------------------------------------------------------
         # Indicator 7: Workload Management (5%)
-        # Acknowledgment SLA compliance of eligible active assigned cases
-        # ------------------------------------------------------------------
         eligible_ack = 0
         compliant_ack = 0
         overdue_ack_breach = 0
@@ -623,7 +592,6 @@ class DescriptiveAnalyticsService:
                 else:
                     excluded_indeterminable += 1
             else:
-                # Pending acknowledgment (VerifiedAssigned, AcknowledgmentPending, Transferred, Reopened)
                 if r.ack_deadline_utc is None:
                     excluded_indeterminable += 1
                 elif r.ack_deadline_utc > as_of_utc:
@@ -659,10 +627,6 @@ class DescriptiveAnalyticsService:
             compliance_rate_pct=ind7_val,
         )
 
-        # ------------------------------------------------------------------
-        # Official Composite Score: S = sum(Wi * Pi) / 100
-        # Only computed if ALL 7 indicators meet threshold; NEVER renormalize!
-        # ------------------------------------------------------------------
         weighted_pairs = [
             (20, p1),
             (25, p2),
@@ -776,10 +740,13 @@ class DescriptiveAnalyticsService:
         as_of_utc: datetime,
         department_filter_id: str | None,
     ) -> list[DepartmentPerformanceSummary]:
-        # Support both synthetic IDs ("syn_dept_*") and real Mongo ObjectIds matched by name or ID
         summaries: list[DepartmentPerformanceSummary] = []
+        filter_dept = (
+            (DEPT_BY_ID.get(department_filter_id) or DEPT_BY_CODE.get(department_filter_id.upper()))
+            if department_filter_id
+            else None
+        )
 
-        # Map rows to departments cleanly by department_id or department_name
         for dept in DEPARTMENTS:
             dept_rows = [
                 r
@@ -788,8 +755,11 @@ class DescriptiveAnalyticsService:
                 or (r.assigned_department_name and r.assigned_department_name == dept.name)
             ]
             if department_filter_id is not None:
-                matches_filter = (department_filter_id == dept.id) or any(
-                    r.assigned_department_id == department_filter_id for r in dept_rows
+                matches_filter = (
+                    department_filter_id == dept.id
+                    or department_filter_id.upper() == dept.code
+                    or (filter_dept is not None and filter_dept.code == dept.code)
+                    or any(r.assigned_department_id == department_filter_id for r in dept_rows)
                 )
                 if not matches_filter:
                     continue
@@ -833,7 +803,6 @@ class DescriptiveAnalyticsService:
                 )
             )
 
-        # Include any non-catalog department ID if filtered directly on real Mongo ID not in static IDs
         if department_filter_id is not None and not summaries and rows:
             sample = rows[0]
             bundle, composite = self.compute_seven_indicators(rows, as_of_utc=as_of_utc)
@@ -971,7 +940,6 @@ class DescriptiveAnalyticsService:
         pattern_rows: list[SlaPatternRow] = []
         for group_name, sub_rows in groups:
             bundle, _ = self.compute_seven_indicators(sub_rows, as_of_utc=as_of_utc)
-            # Ack compliance across all rows in subgroup with determinable ack_sla_met
             ack_determinable = [r.ack_sla_met for r in sub_rows if r.ack_sla_met is not None]
             ack_elig = len(ack_determinable)
             ack_pct = (
@@ -1036,10 +1004,6 @@ class DescriptiveAnalyticsService:
         as_of_utc: datetime | None = None,
         department_id: str | None = None,
     ) -> DescriptiveAnalyticsReport:
-        """
-        Compute complete descriptive analytics report from a curated DataFrame.
-        Enforces strict synthetic/real isolation, UTC bounds, and min_sample_threshold.
-        """
         norm_from = _ensure_utc(from_utc) if from_utc is not None else None
         norm_to = _ensure_utc(to_utc) if to_utc is not None else None
         if norm_from is not None and norm_to is not None and norm_from > norm_to:
@@ -1053,7 +1017,12 @@ class DescriptiveAnalyticsService:
 
         all_rows = self._normalize_dataframe(df, expected_is_synthetic=is_synthetic)
 
-        # Apply UTC date & department filters
+        dept_def = (
+            (DEPT_BY_ID.get(department_id) or DEPT_BY_CODE.get(department_id.upper()))
+            if department_id is not None
+            else None
+        )
+
         filtered: list[NormalizedComplaintRow] = []
         for r in all_rows:
             if r.created_at_utc > effective_as_of:
@@ -1063,7 +1032,6 @@ class DescriptiveAnalyticsService:
             if norm_to is not None and r.created_at_utc > norm_to:
                 continue
             if department_id is not None:
-                dept_def = DEPT_BY_ID.get(department_id)
                 matches_id = r.assigned_department_id == department_id
                 matches_name = dept_def is not None and r.assigned_department_name == dept_def.name
                 if not (matches_id or matches_name):
