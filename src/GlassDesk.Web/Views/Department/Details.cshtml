@@ -112,6 +112,73 @@
             </div>
         }
 
+        <!-- SLA Deadlines & Status (Staff Only) -->
+        <div class="card" style="margin-top: 1rem; background-color: var(--bg-surface-elevated); border-left: 3px solid @(Model.IsAckOverdue || Model.IsResolutionOverdue ? "var(--bad)" : "var(--brand-primary)"); padding: 0.75rem 1rem; font-size: 0.85rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                <div>
+                    <strong style="color: var(--text-primary);">Operational SLA Deadlines</strong>
+                    @if (Model.Complaint.SlaPolicyVersion.HasValue)
+                    {
+                        <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 0.35rem;">(Policy v@Model.Complaint.SlaPolicyVersion.Value)</span>
+                    }
+                </div>
+                <div>
+                    @if (Model.IsAckOverdue)
+                    {
+                        <span class="badge badge-critical" style="margin-right: 0.35rem;">⚠ Acknowledgment Overdue</span>
+                    }
+                    @if (Model.IsResolutionOverdue)
+                    {
+                        <span class="badge badge-critical">⚠ Resolution Overdue</span>
+                    }
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; margin-top: 0.5rem; font-size: 0.82rem;">
+                <div>
+                    <span style="color: var(--text-secondary);">Acknowledgment Deadline:</span>
+                    @if (Model.Complaint.AckDeadlineUtc.HasValue)
+                    {
+                        <strong style="color: @(Model.IsAckOverdue ? "var(--bad)" : "var(--text-primary)");">
+                            @Model.Complaint.AckDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                        </strong>
+                        @if (Model.Complaint.AckSlaMet.HasValue)
+                        {
+                            <span class="badge @(Model.Complaint.AckSlaMet.Value ? "badge-resolved" : "badge-critical")" style="margin-left: 0.25rem;">
+                                @(Model.Complaint.AckSlaMet.Value ? "Met" : "Breached")
+                            </span>
+                        }
+                    }
+                    else
+                    {
+                        <span style="color: var(--text-muted);">Pending Verification</span>
+                    }
+                </div>
+
+                <div>
+                    <span style="color: var(--text-secondary);">Resolution SLA Deadline:</span>
+                    @if (Model.Complaint.ResolutionSlaDeadlineUtc.HasValue)
+                    {
+                        <strong style="color: @(Model.IsResolutionOverdue ? "var(--bad)" : "var(--text-primary)");">
+                            @Model.Complaint.ResolutionSlaDeadlineUtc.Value.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                        </strong>
+                        @if (Model.Complaint.ResolutionSlaMet.HasValue)
+                        {
+                            <span class="badge @(Model.Complaint.ResolutionSlaMet.Value ? "badge-resolved" : "badge-critical")" style="margin-left: 0.25rem;">
+                                @(Model.Complaint.ResolutionSlaMet.Value ? "Met" : "Breached")
+                            </span>
+                        }
+                    }
+                    else
+                    {
+                        <span style="color: var(--text-muted);">Pending Verification</span>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <partial name="_DelayRiskAdvisoryPartial" model="Model.DelayRiskCard" />
+
         @if (Model.Complaint.ReopenedAtUtc.HasValue && !string.IsNullOrEmpty(Model.Complaint.SupervisorDecisionReason))
         {
             <div class="card" style="margin-top: 1rem; background-color: var(--bg-surface-elevated); border-left: 3px solid var(--status-critical-text); padding: 0.75rem 1rem; font-size: 0.85rem;">
@@ -123,6 +190,31 @@
             </div>
         }
     </div>
+
+    <!-- DSA Component D: Advisory Duplicate Suggestions for Department Officer -->
+    @if (Model.DuplicateSuggestions != null && Model.DuplicateSuggestions.Any())
+    {
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--status-verification-text);">
+            <div class="card-header">
+                <span class="badge badge-verification" style="margin-bottom: 0.3rem;">Advisory Analysis</span>
+                <h3 style="margin-bottom: 0.2rem;">Related / Recurring Complaint Suggestions</h3>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">
+                    Related reports identified in this locality. Advisory only — officer review required.
+                </p>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.65rem;">
+                @foreach (var sug in Model.DuplicateSuggestions)
+                {
+                    <div class="card" style="background-color: var(--bg-surface-elevated); padding: 0.75rem 1rem; margin-bottom: 0;">
+                        <span style="font-family: monospace; font-weight: 700; color: var(--brand-primary);">@sug.CandidatePublicComplaintId</span>
+                        <strong style="color: var(--text-primary); margin-left: 0.4rem;">@sug.CandidateTitle</strong>
+                        <span class="badge badge-verification" style="margin-left: 0.5rem;">@sug.SimilarityLevel (@sug.SimilarityPercentage%)</span>
+                        <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem;">@sug.MatchReason</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
 
     <!-- Operational Action Workspace -->
     @if (canAcknowledge)
@@ -181,7 +273,7 @@
     else if (Model.Complaint.Status == ComplaintStatus.InProgress)
     {
         <!-- Progress Update Box -->
-        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid #10b981;">
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--ok);">
             <div class="card-header">
                 <h3>Log Operational Progress Update</h3>
                 <p style="margin-bottom: 0;">
@@ -194,7 +286,7 @@
                 <input type="hidden" asp-for="ProgressModel.ComplaintId" value="@Model.Complaint.Id" />
                 <input type="hidden" asp-for="ProgressModel.PublicComplaintId" value="@Model.Complaint.PublicComplaintId" />
 
-                <div asp-validation-summary="ModelOnly" class="card" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #f87171;"></div>
+                <div asp-validation-summary="ModelOnly" class="card" style="border-color: var(--bad); background: var(--status-critical-bg); padding: 0.75rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: var(--bad);"></div>
 
                 <div class="form-group">
                     <label asp-for="ProgressModel.PublicSummary" class="form-label"></label>
@@ -370,10 +462,10 @@
             <div class="card-header">
                 <h3>Submit Resolution for 7-Day Citizen Review</h3>
                 <p style="margin-bottom: 0;">
-                    Submitting a resolution transitions status from <strong>InProgress</strong> to <strong>AwaitingCitizenReview</strong> and starts the 7-calendar-day citizen review period.
+                    Submitting a resolution transitions status from <strong>InProgress</strong> to <strong>AwaitingCitizenReview</strong>, stops Resolution SLA measurement, and starts the 7-calendar-day citizen review period.
                     @if (!Model.HasValidResolutionEvidence)
                     {
-                        <span style="color: #fbbf24; display: block; margin-top: 0.35rem;">
+                        <span style="color: var(--warn); display: block; margin-top: 0.35rem;">
                             ⚠️ Upload at least one <strong>Resolution Evidence</strong> file above before submitting resolution.
                         </span>
                     }
@@ -396,7 +488,7 @@
                 </div>
 
                 <div style="display: flex; justify-content: flex-end;">
-                    <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.5rem; background-color: #10b981; border-color: #10b981;">
+                    <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.5rem; background-color: var(--ok); border-color: var(--ok);">
                         ✓ Submit Claimed Resolution
                     </button>
                 </div>
@@ -483,8 +575,8 @@
 
                         @if (!string.IsNullOrEmpty(action.InternalNotes))
                         {
-                            <div style="margin-top: 0.4rem; padding: 0.4rem 0.75rem; background: rgba(245, 158, 11, 0.08); border-left: 3px solid #f59e0b; border-radius: var(--radius-sm); font-size: 0.8rem;">
-                                <strong style="color: #fbbf24;">🔒 Staff Internal Note:</strong>
+                            <div style="margin-top: 0.4rem; padding: 0.4rem 0.75rem; background: var(--status-verification-bg); border-left: 3px solid var(--warn); border-radius: var(--radius-sm); font-size: 0.8rem;">
+                                <strong style="color: var(--warn);">🔒 Staff Internal Note:</strong>
                                 <span style="color: var(--text-primary); margin-left: 0.35rem;">@action.InternalNotes</span>
                             </div>
                         }

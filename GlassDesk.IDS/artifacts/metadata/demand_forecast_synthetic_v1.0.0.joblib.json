@@ -1,0 +1,43 @@
+{
+  "provenance": {
+    "dataset_type": "synthetic",
+    "dataset_version": "2.0.0",
+    "generator_version": "1.0.0",
+    "model_name": "demand_forecaster",
+    "model_version": "1.0.0",
+    "feature_schema_version": "1.0.0",
+    "training_timestamp_utc": "2026-12-10T17:50:49.238158Z",
+    "training_sample_count": 14237,
+    "checksum_sha256": "e00dd9f01a952744306575089fd84acbfcc04cbfce710ee559dbb53874a17eef"
+  },
+  "algorithm_name": "HistGradientBoostingRegressor(loss='poisson')",
+  "hyperparameters": {
+    "loss": "poisson",
+    "max_iter": 150,
+    "learning_rate": 0.08,
+    "random_state": 42
+  },
+  "feature_names": [
+    "lag_1d",
+    "lag_7d",
+    "rolling_mean_7d",
+    "dow_sin",
+    "dow_cos",
+    "month_sin",
+    "month_cos"
+  ],
+  "target_name": "complaint_count",
+  "metrics": {
+    "metric_name": "mae",
+    "primary_metric_value": 0.2682,
+    "baseline_metric_value": 0.2482,
+    "is_better_than_baseline": false,
+    "additional_metrics": {
+      "rmse": 0.5267,
+      "wape": 1.2125
+    },
+    "evaluation_sample_count": 3052
+  },
+  "is_advisory_only": true,
+  "disclaimer": "Advisory daily volume prediction based on historical calendar & lag patterns."
+}

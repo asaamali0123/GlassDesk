@@ -26,3 +26,24 @@ appsettings.Local.json
 TestResults/
 *.trx
 *.coverage
+
+## Python IDS runtime, virtual environment, and local extraction caches
+.venv/
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+GlassDesk.IDS/.env
+GlassDesk.IDS/.env.*
+!GlassDesk.IDS/.env.example
+GlassDesk.IDS/app/data/raw/*
+!GlassDesk.IDS/app/data/raw/.gitkeep
+GlassDesk.IDS/app/data/curated/*
+!GlassDesk.IDS/app/data/curated/.gitkeep

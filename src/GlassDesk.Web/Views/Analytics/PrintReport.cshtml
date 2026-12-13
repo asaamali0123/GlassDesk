@@ -1,0 +1,253 @@
+@model GlassDesk.Web.Models.ViewModels.AnalyticsDashboardViewModel
+@{
+    Layout = null;
+    var r = Model.Report;
+    var generatedAt = DateTime.UtcNow;
+    var fromStr = Model.FromDate?.ToString("yyyy-MM-dd");
+    var toStr = Model.ToDate?.ToString("yyyy-MM-dd");
+    var backAction = Model.IsDepartmentOfficer ? "Department" : "Index";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Glass Desk - Operational Analytics Report</title>
+    <style>
+        body { font-family: Arial, sans-serif; font-size: 13px; color: #111; margin: 0; padding: 2rem; background: #fff; }
+        h1, h2, h3 { margin: 0 0 0.5rem 0; color: #000; }
+        h2 { margin-top: 1.5rem; font-size: 1.1rem; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.3rem; }
+        .header { border-bottom: 2px solid #333; padding-bottom: 1rem; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; }
+        .meta { font-size: 0.85rem; color: #475569; line-height: 1.5; }
+        .synthetic-banner { border: 2px solid #b45309; background: #fef3c7; color: #78350f; padding: 0.75rem 1rem; margin-bottom: 1.25rem; font-weight: 700; border-radius: 4px; }
+        .composite-box { border: 1px solid #2563eb; background: #eff6ff; padding: 0.85rem 1rem; margin-bottom: 1.25rem; border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; margin-bottom: 1.25rem; }
+        th, td { border: 1px solid #cbd5e1; padding: 0.45rem 0.65rem; text-align: left; font-size: 0.83rem; }
+        th { background: #f1f5f9; font-weight: 700; }
+        .btn-back { padding: 0.5rem 1rem; background: #e2e8f0; color: #0f172a; border: 1px solid #94a3b8; border-radius: 4px; text-decoration: none; font-weight: 600; display: inline-block; }
+        .btn-print { padding: 0.5rem 1rem; background: #2563eb; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; }
+        @@media print {
+            body { padding: 0; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>Glass Desk &mdash; Operational Analytics Report</h1>
+            <div class="meta">
+                Source: <strong>@(r?.SourceDataset ?? "N/A")</strong> &bull;
+                Provenance: <strong>@(r?.IsSynthetic == true ? "Synthetic (is_synthetic=true)" : "Real Operational")</strong> &bull;
+                Records Evaluated: <strong>@(r?.TotalRecordsEvaluated ?? 0)</strong> &bull;
+                Generated: @generatedAt.ToString("MMM dd, yyyy HH:mm") UTC
+            </div>
+            <div class="meta">
+                Filter Period: @(fromStr ?? "Beginning") &rarr; @(toStr ?? "Present (UTC)")
+                @if (Model.IsDepartmentOfficer)
+                {
+                    <span>&bull; Department Scope: <strong>@Model.UserDepartmentName</strong></span>
+                }
+            </div>
+        </div>
+        <div class="no-print" style="display: flex; gap: 0.5rem; align-items: center;">
+            <a asp-controller="Analytics"
+               asp-action="@backAction"
+               asp-route-dataset="@Model.Dataset"
+               asp-route-fromDate="@fromStr"
+               asp-route-toDate="@toStr"
+               asp-route-departmentId="@(Model.IsDepartmentOfficer ? null : Model.SelectedDepartmentId)"
+               class="btn-back">
+                &larr; Back to Analytics
+            </a>
+            <button type="button" onclick="window.print();" class="btn-print">Print / Save PDF</button>
+        </div>
+    </div>
+
+    @if (r == null)
+    {
+        <p><strong>Analytics Unavailable:</strong> @(Model.ErrorMessage ?? "No analytics report data available or Python IDS service is offline.")</p>
+    }
+    else
+    {
+        if (r.IsSynthetic)
+        {
+            <div class="synthetic-banner">
+                SYNTHETIC DATASET (is_synthetic=true) &mdash; Artificial test data for pipeline and dashboard verification only. Do not cite as real municipal performance.
+            </div>
+        }
+
+        if (Model.IsAdmin && r.OverallCompositeScore != null)
+        {
+            var comp = r.OverallCompositeScore;
+            <div class="composite-box">
+                <strong>Administrator Weighted Composite Score (S = sum(Wi &times; Pi) / 100):</strong>
+                @if (comp.IsSufficientCoverage && comp.Score.HasValue)
+                {
+                    <span style="margin-left: 0.5rem; font-size: 1.1rem; font-weight: 700;">@comp.Score.Value.ToString("F2") / 100</span>
+                    <span style="margin-left: 0.5rem;">(@comp.StatusLabel)</span>
+                }
+                else
+                {
+                    <span style="margin-left: 0.5rem; font-weight: 700;">@comp.StatusLabel</span>
+                }
+            </div>
+        }
+
+        <h2>Overall Performance Indicators (Min Sample Threshold: @r.MinSampleThreshold)</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Indicator</th>
+                    <th>Weight</th>
+                    <th>Display Value</th>
+                    @if (Model.IsAdmin)
+                    {
+                        <th>Normalized Score (0-100)</th>
+                    }
+                    <th>Sample / Denominator</th>
+                    <th>Sufficient?</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{
+                    var inds = r.OverallIndicators;
+                    var rows = new[]
+                    {
+                        inds.ResolutionRate,
+                        inds.OnTimeResolutionRate,
+                        inds.ResolutionTime,
+                        inds.OverduePercentage,
+                        inds.ReopeningRate,
+                        inds.CitizenSatisfaction,
+                        inds.WorkloadManagement
+                    };
+                }
+                @foreach (var ind in rows)
+                {
+                    <tr>
+                        <td><strong>@ind.Label</strong></td>
+                        <td>@ind.WeightPct%</td>
+                        <td>@ind.DisplayValue</td>
+                        @if (Model.IsAdmin)
+                        {
+                            <td>@(ind.NormalizedScore.HasValue ? ind.NormalizedScore.Value.ToString("F1") : "N/A")</td>
+                        }
+                        <td>@ind.SampleCount / @ind.Denominator</td>
+                        <td>@(ind.IsSufficient ? "Yes" : ("No (n<" + ind.MinSampleThreshold + ")"))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <h2>Department Performance Breakdown</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Department</th>
+                    <th>Total Assigned</th>
+                    <th>Confirmed / Upheld</th>
+                    <th>Resolution Rate</th>
+                    <th>On-Time Rate</th>
+                    <th>Median Res Time</th>
+                    <th>Overdue %</th>
+                    <th>Satisfaction</th>
+                    @if (Model.IsAdmin)
+                    {
+                        <th>Composite Score</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var dept in r.Departments)
+                {
+                    <tr>
+                        <td><strong>@dept.DepartmentName</strong> (@dept.DepartmentCode)</td>
+                        <td>@dept.TotalComplaints</td>
+                        <td>@dept.ConfirmedOrUpheldCount</td>
+                        <td>@(dept.Indicators.ResolutionRate.IsSufficient ? dept.Indicators.ResolutionRate.DisplayValue : "N/A")</td>
+                        <td>@(dept.Indicators.OnTimeResolutionRate.IsSufficient ? dept.Indicators.OnTimeResolutionRate.DisplayValue : "N/A")</td>
+                        <td>@(dept.Indicators.ResolutionTime.IsSufficient && dept.Indicators.ResolutionTimeDetail.MedianHours.HasValue ? (dept.Indicators.ResolutionTimeDetail.MedianHours.Value.ToString("F1") + "h") : "N/A")</td>
+                        <td>@(dept.Indicators.OverduePercentage.IsSufficient ? dept.Indicators.OverduePercentage.DisplayValue : "N/A")</td>
+                        <td>@(dept.Indicators.CitizenSatisfaction.IsSufficient ? dept.Indicators.CitizenSatisfaction.DisplayValue : "N/A")</td>
+                        @if (Model.IsAdmin)
+                        {
+                            <td>
+                                @if (dept.CompositeScore?.IsSufficientCoverage == true && dept.CompositeScore.Score.HasValue)
+                                {
+                                    <strong>@(dept.CompositeScore.Score.Value.ToString("F1") + " / 100")</strong>
+                                }
+                                else
+                                {
+                                    <span>@(dept.CompositeScore?.StatusLabel ?? "Insufficient")</span>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (r.QuarterlyTrends.Count > 0)
+        {
+            <h2>Quarterly Trends</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Quarter</th>
+                        <th>Received</th>
+                        <th>Confirmed / Upheld</th>
+                        <th>Auto-Closed</th>
+                        <th>Resolution Rate</th>
+                        <th>On-Time Rate</th>
+                        <th>Median Res Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var q in r.QuarterlyTrends)
+                    {
+                        <tr>
+                            <td><strong>@q.PeriodLabel</strong></td>
+                            <td>@q.TotalReceived</td>
+                            <td>@q.ConfirmedOrUpheldCount</td>
+                            <td>@q.AutoClosedCount</td>
+                            <td>@(q.ResolutionRatePct.HasValue ? (q.ResolutionRatePct.Value.ToString("F1") + "%") : "N/A")</td>
+                            <td>@(q.OnTimeResolutionRatePct.HasValue ? (q.OnTimeResolutionRatePct.Value.ToString("F1") + "%") : "N/A")</td>
+                            <td>@(q.MedianResolutionHours.HasValue ? (q.MedianResolutionHours.Value.ToString("F1") + "h") : "N/A")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (r.SlaPatterns.Count > 0)
+        {
+            <h2>SLA Compliance &amp; Resolution Patterns</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Pattern Group</th>
+                        <th>Total Cases</th>
+                        <th>Ack SLA %</th>
+                        <th>Resolution SLA %</th>
+                        <th>Median Res Time</th>
+                        <th>P90 Res Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in r.SlaPatterns)
+                    {
+                        <tr>
+                            <td><strong>@p.GroupName</strong></td>
+                            <td>@p.TotalCases</td>
+                            <td>@(p.AckCompliancePct.HasValue ? (p.AckCompliancePct.Value.ToString("F1") + "%") : "N/A")</td>
+                            <td>@(p.ResolutionCompliancePct.HasValue ? (p.ResolutionCompliancePct.Value.ToString("F1") + "%") : "N/A")</td>
+                            <td>@(p.MedianResolutionHours.HasValue ? (p.MedianResolutionHours.Value.ToString("F1") + "h") : "N/A")</td>
+                            <td>@(p.P90ResolutionHours.HasValue ? (p.P90ResolutionHours.Value.ToString("F1") + "h") : "N/A")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</body>
+</html>

@@ -3,9 +3,8 @@
 namespace GlassDesk.Web.Services.Implementations;
 
 /// <summary>
-/// Periodic hosted worker that safely closes AwaitingCitizenReview complaints
-/// once their 7-calendar-day review deadline has elapsed in MongoDB.
-/// Safe across application restarts because deadlines are persisted on Complaint.ReviewDeadlineUtc.
+/// Periodic hosted worker that safely closes expired 7-day citizen reviews
+/// and flags overdue Acknowledgment/Resolution SLAs with idempotent escalation alerts.
 /// </summary>
 public class ReviewDeadlineBackgroundService : BackgroundService
 {
@@ -23,7 +22,6 @@ public class ReviewDeadlineBackgroundService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Initial startup sweep handles any deadlines that expired while app was offline
         await RunSweepAsync(stoppingToken);
 
         using var timer = new PeriodicTimer(PollInterval);
@@ -39,13 +37,22 @@ public class ReviewDeadlineBackgroundService : BackgroundService
         {
             using var scope = _scopeFactory.CreateScope();
             var workflowService = scope.ServiceProvider.GetRequiredService<IComplaintWorkflowService>();
-            var closedCount = await workflowService.ProcessExpiredReviewsAsync(cancellationToken);
+            var slaService = scope.ServiceProvider.GetRequiredService<ISlaService>();
 
+            var closedCount = await workflowService.ProcessExpiredReviewsAsync(cancellationToken);
             if (closedCount > 0)
             {
                 _logger.LogInformation(
                     "ReviewDeadlineBackgroundService automatically closed {Count} expired complaint review(s).",
                     closedCount);
+            }
+
+            var slaAlertsCount = await slaService.ProcessOverdueSlasAsync(cancellationToken);
+            if (slaAlertsCount > 0)
+            {
+                _logger.LogInformation(
+                    "ReviewDeadlineBackgroundService flagged {Count} newly overdue SLA period(s).",
+                    slaAlertsCount);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -54,7 +61,7 @@ public class ReviewDeadlineBackgroundService : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error while processing expired 7-day citizen review deadlines.");
+            _logger.LogError(ex, "Error while processing expired review deadlines or SLA overdue sweeps.");
         }
     }
 }

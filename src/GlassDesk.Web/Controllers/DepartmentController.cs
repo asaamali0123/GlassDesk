@@ -1,8 +1,10 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
+using GlassDesk.Web.Services.Dsa;
+using GlassDesk.Web.Services.Implementations;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,21 +21,30 @@ public class DepartmentController : Controller
     private readonly IComplaintWorkflowService _workflowService;
     private readonly ILogger<DepartmentController> _logger;
     private readonly IEvidenceService? _evidenceService;
+    private readonly ISlaService? _slaService;
+    private readonly IPredictiveAnalyticsService? _predictiveService;
+    private readonly TimeProvider _timeProvider;
 
     public DepartmentController(
         GlassDeskDbContext context,
         IComplaintWorkflowService workflowService,
         ILogger<DepartmentController> logger,
-        IEvidenceService? evidenceService = null)
+        IEvidenceService? evidenceService = null,
+        ISlaService? slaService = null,
+        TimeProvider? timeProvider = null,
+        IPredictiveAnalyticsService? predictiveService = null)
     {
         _context = context;
         _workflowService = workflowService;
         _logger = logger;
         _evidenceService = evidenceService;
+        _slaService = slaService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _predictiveService = predictiveService;
     }
 
     [HttpGet]
-    public async Task<IActionResult> Queue(string? filter)
+    public async Task<IActionResult> Queue(string? filter, string? q, string? priority)
     {
         var departmentId = User.FindFirstValue("DepartmentId");
         var departmentName = User.FindFirstValue("DepartmentName") ?? "Department";
@@ -59,18 +70,30 @@ public class DepartmentController : Controller
 
         var allActiveComplaints = await _context.Complaints
             .Find(allActiveFilter)
-            .SortByDescending(c => c.OfficialPriority)
-            .ThenBy(c => c.CreatedAtUtc)
             .ToListAsync();
 
+        // DSA Component A: Build CustomBinaryHeap Priority Queue from active department complaints
+        var priorityQueue = ComplaintPriorityQueue.FromComplaints(allActiveComplaints);
+        var heapOrderedComplaints = priorityQueue.ToOrderedList();
+        var nextTask = priorityQueue.IsEmpty ? null : priorityQueue.Peek();
+
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var overdueIds = heapOrderedComplaints
+            .Where(c => IsComplaintOverdue(c, now))
+            .Select(c => c.Id)
+            .ToHashSet();
+
+        // DSA Component C: In-Memory Search & Sorting over already loaded authorized collection
+        var searchedComplaints = ComplaintSearchEngine.SearchComplaints(heapOrderedComplaints, q, filter == "overdue" ? null : filter, priority);
         var normalizedFilter = filter?.ToLowerInvariant();
         var filteredComplaints = normalizedFilter switch
         {
-            "verified" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.VerifiedAssigned).ToList(),
-            "transferred" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Transferred).ToList(),
-            "reopened" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.Reopened).ToList(),
-            "progress" => allActiveComplaints.Where(c => c.Status == ComplaintStatus.InProgress).ToList(),
-            _ => allActiveComplaints
+            "verified" => searchedComplaints.Where(c => c.Status == ComplaintStatus.VerifiedAssigned).ToList(),
+            "transferred" => searchedComplaints.Where(c => c.Status == ComplaintStatus.Transferred).ToList(),
+            "reopened" => searchedComplaints.Where(c => c.Status == ComplaintStatus.Reopened).ToList(),
+            "progress" => searchedComplaints.Where(c => c.Status == ComplaintStatus.InProgress).ToList(),
+            "overdue" => searchedComplaints.Where(c => overdueIds.Contains(c.Id)).ToList(),
+            _ => searchedComplaints
         };
 
         var viewModel = new DepartmentQueueViewModel
@@ -79,11 +102,15 @@ public class DepartmentController : Controller
             DepartmentName = departmentName,
             Complaints = filteredComplaints,
             CurrentFilter = normalizedFilter,
+            SearchQuery = q,
+            PriorityFilter = priority,
             AllActiveCount = allActiveComplaints.Count,
             VerifiedAssignedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.VerifiedAssigned),
             TransferredCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Transferred),
             ReopenedCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.Reopened),
-            InProgressCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.InProgress)
+            InProgressCount = allActiveComplaints.Count(c => c.Status == ComplaintStatus.InProgress),
+            OverdueComplaintIds = overdueIds,
+            NextRecommendedTask = nextTask
         };
 
         return View(viewModel);
@@ -327,6 +354,26 @@ public class DepartmentController : Controller
         return RedirectToAction(nameof(Queue));
     }
 
+    private bool IsComplaintOverdue(Complaint c, DateTime now)
+    {
+        if (_slaService != null)
+        {
+            return _slaService.IsAckOverdue(c, now) || _slaService.IsResolutionOverdue(c, now);
+        }
+
+        bool ackOverdue = (c.Status == ComplaintStatus.VerifiedAssigned ||
+                           c.Status == ComplaintStatus.Transferred ||
+                           c.Status == ComplaintStatus.Reopened)
+                          && c.AckDeadlineUtc.HasValue && c.AckDeadlineUtc.Value <= now;
+        bool resOverdue = (c.Status == ComplaintStatus.VerifiedAssigned ||
+                           c.Status == ComplaintStatus.Transferred ||
+                           c.Status == ComplaintStatus.Reopened ||
+                           c.Status == ComplaintStatus.InProgress)
+                          && !c.ResolutionSlaStoppedAtUtc.HasValue
+                          && c.ResolutionSlaDeadlineUtc.HasValue && c.ResolutionSlaDeadlineUtc.Value <= now;
+        return ackOverdue || resOverdue;
+    }
+
     private async Task<DepartmentComplaintDetailViewModel> BuildDetailViewModelAsync(
         Complaint complaint,
         string departmentId,
@@ -357,6 +404,15 @@ public class DepartmentController : Controller
             hasValidResolutionEvidence = resValidation.HasValidResolutionEvidence;
         }
 
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var isAckOverdue = _slaService?.IsAckOverdue(complaint, now) ?? false;
+        var isResOverdue = _slaService?.IsResolutionOverdue(complaint, now) ?? false;
+        var delayRiskCard = await PredictiveDelayRiskUiHelper.BuildDelayRiskCardAsync(
+            _predictiveService,
+            complaint,
+            evidenceItems,
+            User);
+
         return new DepartmentComplaintDetailViewModel
         {
             Complaint = complaint,
@@ -377,7 +433,10 @@ public class DepartmentController : Controller
                 ComplaintId = complaint.Id,
                 PublicComplaintId = complaint.PublicComplaintId
             },
-            HasValidResolutionEvidence = hasValidResolutionEvidence
+            HasValidResolutionEvidence = hasValidResolutionEvidence,
+            IsAckOverdue = isAckOverdue,
+            IsResolutionOverdue = isResOverdue,
+            DelayRiskCard = delayRiskCard
         };
     }
 

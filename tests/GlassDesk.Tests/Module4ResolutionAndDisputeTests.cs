@@ -5,6 +5,7 @@ using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Implementations;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -105,6 +106,7 @@ public class Module4ResolutionAndDisputeTests
         var loggerFactory = LoggerFactory.Create(b => { });
         var storage = new LocalProtectedEvidenceStorage(tempRoot);
         var clock = new TestTimeProvider(initialUtc ?? DateTimeOffset.UtcNow);
+        var dictionaryCache = new PublicComplaintDictionaryCache(clock);
 
         var notificationService = new NotificationService(context, loggerFactory.CreateLogger<NotificationService>());
         var evidenceService = new EvidenceService(context, storage, storageOptions, loggerFactory.CreateLogger<EvidenceService>());
@@ -113,6 +115,7 @@ public class Module4ResolutionAndDisputeTests
             loggerFactory.CreateLogger<ComplaintWorkflowService>(),
             notificationService,
             evidenceService,
+            dictionaryCache,
             clock);
 
         return (workflowService, notificationService, evidenceService, context, clock, tempRoot);
@@ -160,7 +163,6 @@ public class Module4ResolutionAndDisputeTests
         {
             var officer = CreateClaimsPrincipal("off_res", "Lead Officer", "lead@glassdesk.local", UserRole.DepartmentOfficer, dept.Id, dept.Name);
 
-            // Upload mandatory ResolutionEvidence
             var upload = await evidence.UploadEvidenceAsync(
                 new UploadEvidenceInput(complaint.Id, EvidenceType.ResolutionEvidence, false, "Fixed site photo",
                     new[] { CreateJpegFormFile("resolution_proof.jpg") }),
@@ -226,21 +228,18 @@ public class Module4ResolutionAndDisputeTests
             var assignedOfficer = CreateClaimsPrincipal("off_ok", "Assigned", "ok@glassdesk.local", UserRole.DepartmentOfficer, assignedDept.Id, assignedDept.Name);
             var wrongOfficer = CreateClaimsPrincipal("off_bad", "Wrong", "bad@glassdesk.local", UserRole.DepartmentOfficer, otherDept.Id, otherDept.Name);
 
-            // 1. Wrong department denied
             var wrongDeptResult = await workflow.SubmitResolutionAsync(
                 new SubmitResolutionInput(complaint.Id, "Valid resolution summary text from wrong dept."),
                 wrongOfficer);
             Assert.False(wrongDeptResult.Success);
             Assert.Contains("another department", wrongDeptResult.ErrorMessage);
 
-            // 2. Missing/short resolution summary rejected
             var shortSummaryResult = await workflow.SubmitResolutionAsync(
                 new SubmitResolutionInput(complaint.Id, "short"),
                 assignedOfficer);
             Assert.False(shortSummaryResult.Success);
             Assert.Contains("at least 10 characters", shortSummaryResult.ErrorMessage);
 
-            // 3. Missing resolution evidence rejected (even if operational evidence exists)
             await evidence.UploadEvidenceAsync(
                 new UploadEvidenceInput(complaint.Id, EvidenceType.DepartmentOperational, false, "Operational only",
                     new[] { CreateJpegFormFile("operational.jpg") }),
@@ -262,7 +261,7 @@ public class Module4ResolutionAndDisputeTests
     [Trait("Category", "Integration")]
     public async Task CitizenReview_AcceptAndDispute_AuthorizationOwnershipValidationAndConcurrency_ShouldEnforceRules()
     {
-        var (workflow, notifications, _, context, _, tempRoot) = CreateModule4Stack();
+        var (workflow, _, _, context, _, tempRoot) = CreateModule4Stack();
         var dept = await context.Departments.Find(d => d.IsActive).FirstOrDefaultAsync();
         Assert.NotNull(dept);
 
@@ -290,17 +289,14 @@ public class Module4ResolutionAndDisputeTests
             var otherCitizen = CreateClaimsPrincipal("other_cit", "Other", "other@glassdesk.local", UserRole.Citizen);
             var officer = CreateClaimsPrincipal("off_01", "Officer", "o@glassdesk.local", UserRole.DepartmentOfficer, dept.Id, dept.Name);
 
-            // 1. Unauthorized role & wrong citizen denied
             Assert.False((await workflow.AcceptResolutionAsync(new AcceptResolutionInput(complaint.Id), officer)).Success);
             Assert.False((await workflow.AcceptResolutionAsync(new AcceptResolutionInput(complaint.Id), otherCitizen)).Success);
             Assert.False((await workflow.DisputeResolutionAsync(new DisputeResolutionInput(complaint.Id, "Unauthorized dispute attempt."), otherCitizen)).Success);
 
-            // 2. Citizen dispute requires >= 10 char reason
             var shortDispute = await workflow.DisputeResolutionAsync(new DisputeResolutionInput(complaint.Id, "bad fix"), owner);
             Assert.False(shortDispute.Success);
             Assert.Contains("at least 10 characters", shortDispute.ErrorMessage);
 
-            // 3. Concurrent accept + dispute -> exactly 1 succeeds, 1 fails cleanly
             var acceptTask = workflow.AcceptResolutionAsync(new AcceptResolutionInput(complaint.Id, "Looks good"), owner);
             var disputeTask = workflow.DisputeResolutionAsync(new DisputeResolutionInput(complaint.Id, "Street light still flickers at night."), owner);
             var results = await Task.WhenAll(acceptTask, disputeTask);
@@ -308,7 +304,6 @@ public class Module4ResolutionAndDisputeTests
             Assert.Equal(1, results.Count(r => r.Success));
             Assert.Equal(1, results.Count(r => !r.Success));
 
-            // 4. Subsequent duplicate decision fails
             var duplicateAccept = await workflow.AcceptResolutionAsync(new AcceptResolutionInput(complaint.Id), owner);
             Assert.False(duplicateAccept.Success);
         }
@@ -407,7 +402,6 @@ public class Module4ResolutionAndDisputeTests
                 officer);
             Assert.True(submitRes.Success);
 
-            // 1. Before 7-day deadline (6 days, 23 hours) -> must NOT close
             clock.Advance(TimeSpan.FromDays(6) + TimeSpan.FromHours(23));
             var earlyClosed = await workflow.ProcessExpiredReviewsAsync();
             Assert.Equal(0, earlyClosed);
@@ -415,7 +409,6 @@ public class Module4ResolutionAndDisputeTests
             var stillWaiting = await context.Complaints.Find(c => c.Id == complaint.Id).FirstOrDefaultAsync();
             Assert.Equal(ComplaintStatus.AwaitingCitizenReview, stillWaiting!.Status);
 
-            // 2. Past 7-day deadline (+2 hours -> 7 days 1 hour total) -> closes exactly once
             clock.Advance(TimeSpan.FromHours(2));
             var closedCount = await workflow.ProcessExpiredReviewsAsync();
             Assert.True(closedCount >= 1);
@@ -424,7 +417,6 @@ public class Module4ResolutionAndDisputeTests
             Assert.Equal(ComplaintStatus.ClosedNoCitizenResponse, closedDoc!.Status);
             Assert.NotNull(closedDoc.ClosedAtUtc);
 
-            // 3. Re-running sweep does not close again or duplicate history/notifications
             var secondSweep = await workflow.ProcessExpiredReviewsAsync();
             Assert.Equal(0, secondSweep);
 
@@ -485,12 +477,11 @@ public class Module4ResolutionAndDisputeTests
         {
             var officer = CreateClaimsPrincipal("off_dsp", "Officer", "o@glassdesk.local", UserRole.DepartmentOfficer, dept.Id, dept.Name);
             var citizen = CreateClaimsPrincipal(citizenId, "Citizen", "c@glassdesk.local", UserRole.Citizen);
-                        var supervisorUser = await context.Users.Find(u => u.Role == UserRole.Supervisor && u.IsActive).FirstOrDefaultAsync();
+            var supervisorUser = await context.Users.Find(u => u.Role == UserRole.Supervisor && u.IsActive).FirstOrDefaultAsync();
             var supervisor = supervisorUser != null
                 ? CreateClaimsPrincipal(supervisorUser.Id, supervisorUser.FullName, supervisorUser.Email, UserRole.Supervisor)
                 : CreateClaimsPrincipal("sup_dsp", "Supervisor", "s@glassdesk.local", UserRole.Supervisor);
 
-            // Upload ResolutionEvidence #1 -> submit resolution -> citizen disputes
             await evidence.UploadEvidenceAsync(
                 new UploadEvidenceInput(complaintApprove.Id, EvidenceType.ResolutionEvidence, false, "Initial proof",
                     new[] { CreateJpegFormFile("old_proof.jpg") }),
@@ -502,19 +493,15 @@ public class Module4ResolutionAndDisputeTests
             Assert.True(disputeRes.Success);
             Assert.Equal(ComplaintStatus.Disputed, disputeRes.Value!.Status);
 
-            // Supervisor notification exists (without breaking Module 2 transfer rule)
             var supNotifs = await notifications.GetUserNotificationsAsync(supervisor);
             Assert.Contains(supNotifs, n => n.ComplaintId == complaintApprove.Id && n.NotificationType == "DisputeReviewRequired");
 
-            // Non-Supervisor denied; empty decision reason denied
             Assert.False((await workflow.ReviewDisputeAsync(new ReviewDisputeInput(complaintApprove.Id, true, "Valid decision reason text."), officer)).Success);
             Assert.False((await workflow.ReviewDisputeAsync(new ReviewDisputeInput(complaintApprove.Id, true, "short"), supervisor)).Success);
 
-            // Ensure ReopenedAtUtc is strictly after old_proof.jpg UploadedAtUtc
             await Task.Delay(30);
             clock.SetUtcNow(DateTimeOffset.UtcNow);
 
-            // 1. Supervisor APPROVES dispute -> Reopened (clears AcknowledgedAtUtc, sets ReopenedAtUtc)
             var approveRes = await workflow.ReviewDisputeAsync(
                 new ReviewDisputeInput(complaintApprove.Id, true, "Photo evidence confirms active seepage; department must rework."),
                 supervisor);
@@ -523,27 +510,23 @@ public class Module4ResolutionAndDisputeTests
             Assert.NotNull(approveRes.Value.ReopenedAtUtc);
             Assert.Null(approveRes.Value.AcknowledgedAtUtc);
 
-            // Department cannot submit resolution or upload evidence before acknowledging Reopened
             var preAckResolution = await workflow.SubmitResolutionAsync(
                 new SubmitResolutionInput(complaintApprove.Id, "Trying to resolve before acknowledgment."),
                 officer);
             Assert.False(preAckResolution.Success);
 
-            // Department acknowledges Reopened -> InProgress
             var ackReopened = await workflow.AcknowledgeComplaintAsync(
                 new AcknowledgeComplaintInput(complaintApprove.Id, "Reopened case acknowledged; crew dispatched."),
                 officer);
             Assert.True(ackReopened.Success);
             Assert.Equal(ComplaintStatus.InProgress, ackReopened.Value!.Status);
 
-            // Old pre-dispute ResolutionEvidence is NOT enough anymore
             var staleResAttempt = await workflow.SubmitResolutionAsync(
                 new SubmitResolutionInput(complaintApprove.Id, "Attempting resolution reusing old pre-dispute photo."),
                 officer);
             Assert.False(staleResAttempt.Success);
             Assert.Contains("Fresh resolution evidence is mandatory", staleResAttempt.ErrorMessage);
 
-            // Upload fresh ResolutionEvidence after ReopenedAtUtc -> resolution succeeds while preserving old evidence
             await Task.Delay(30);
             await evidence.UploadEvidenceAsync(
                 new UploadEvidenceInput(complaintApprove.Id, EvidenceType.ResolutionEvidence, false, "Post-rework proof",
@@ -562,7 +545,6 @@ public class Module4ResolutionAndDisputeTests
                 .ToListAsync();
             Assert.Equal(2, preservedEvidence.Count);
 
-            // 2. Supervisor REJECTS dispute -> ResolvedSupervisorUpheld
             var rejectRes = await workflow.ReviewDisputeAsync(
                 new ReviewDisputeInput(complaintReject.Id, false, "Submitted evidence confirms structural repair meets municipal standard."),
                 supervisor);
@@ -611,11 +593,9 @@ public class Module4ResolutionAndDisputeTests
             var otherCitizen = CreateClaimsPrincipal("other_cit", "Other", "other@glassdesk.local", UserRole.Citizen);
             var supervisor = CreateClaimsPrincipal("sup_rop", "Supervisor", "sup@glassdesk.local", UserRole.Supervisor);
 
-            // Unauthorized citizen denied; short reason denied
             Assert.False((await workflow.RequestReopeningAsync(new RequestReopeningInput(complaint.Id, "Valid reopening reason text."), otherCitizen)).Success);
             Assert.False((await workflow.RequestReopeningAsync(new RequestReopeningInput(complaint.Id, "short"), owner)).Success);
 
-            // Owner requests reopening
             var reqRes = await workflow.RequestReopeningAsync(
                 new RequestReopeningInput(complaint.Id, "The drainage blockage recurred after heavy rainfall."),
                 owner);
@@ -623,22 +603,18 @@ public class Module4ResolutionAndDisputeTests
             Assert.Equal(ComplaintStatus.ReopeningRequested, reqRes.Value!.Status);
             Assert.Equal(closedStatus, reqRes.Value.PreviousClosedStatus);
 
-            // Duplicate reopening request blocked
             Assert.False((await workflow.RequestReopeningAsync(
                 new RequestReopeningInput(complaint.Id, "Duplicate reopening request attempt."), owner)).Success);
 
-            // Non-supervisor denied on decision
             Assert.False((await workflow.ReviewReopeningAsync(
                 new ReviewReopeningInput(complaint.Id, false, "Unauthorized rejection attempt."), owner)).Success);
 
-            // Reject reopening -> restores EXACT previous closed status
             var rejectRes = await workflow.ReviewReopeningAsync(
                 new ReviewReopeningInput(complaint.Id, false, "Inspection confirms recurring issue is in a separate private lot."),
                 supervisor);
             Assert.True(rejectRes.Success);
             Assert.Equal(closedStatus, rejectRes.Value!.Status);
 
-            // Citizen can request again -> Supervisor approves -> Reopened
             var secondReq = await workflow.RequestReopeningAsync(
                 new RequestReopeningInput(complaint.Id, "Additional municipal storm drain collapse verified at curb."),
                 owner);
@@ -688,27 +664,21 @@ public class Module4ResolutionAndDisputeTests
             var owner = CreateClaimsPrincipal(ownerId, "Owner", "own@glassdesk.local", UserRole.Citizen);
             var otherCitizen = CreateClaimsPrincipal("other_cit", "Other", "other@glassdesk.local", UserRole.Citizen);
 
-            // Invalid rating (0 or 6) rejected
             Assert.False((await workflow.SubmitFeedbackAsync(new SubmitFeedbackInput(complaint.Id, 0, "Invalid"), owner)).Success);
             Assert.False((await workflow.SubmitFeedbackAsync(new SubmitFeedbackInput(complaint.Id, 6, "Invalid"), owner)).Success);
-
-            // Wrong citizen rejected
             Assert.False((await workflow.SubmitFeedbackAsync(new SubmitFeedbackInput(complaint.Id, 5, "Other"), otherCitizen)).Success);
 
-            // Valid feedback succeeds
             var fbResult = await workflow.SubmitFeedbackAsync(
                 new SubmitFeedbackInput(complaint.Id, 5, privateFeedbackComment),
                 owner);
             Assert.True(fbResult.Success);
             Assert.Equal(5, fbResult.Value!.Rating);
 
-            // Duplicate feedback rejected
             var dupResult = await workflow.SubmitFeedbackAsync(
                 new SubmitFeedbackInput(complaint.Id, 1, "Trying to overwrite"),
                 owner);
             Assert.False(dupResult.Success);
 
-            // Timeline action never exposes individual comment or rating
             var fbAction = await context.ComplaintActions
                 .Find(a => a.ComplaintId == complaint.Id && a.ActionType == "Citizen Feedback Submitted")
                 .FirstOrDefaultAsync();
@@ -716,7 +686,6 @@ public class Module4ResolutionAndDisputeTests
             Assert.DoesNotContain(privateFeedbackComment, fbAction.PublicSummary);
             Assert.DoesNotContain(privateFeedbackComment, fbAction.Reason);
 
-            // HomeController public dashboard model contains aggregate stats only (zero Comment property)
             var homeController = new HomeController(workflow);
             var homeResult = await homeController.Index();
             var viewResult = Assert.IsType<ViewResult>(homeResult);

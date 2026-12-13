@@ -1,5 +1,3 @@
-﻿
-
 using System.ComponentModel.DataAnnotations;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
@@ -12,12 +10,20 @@ public class DepartmentQueueViewModel
     public string DepartmentName { get; set; } = string.Empty;
     public List<Complaint> Complaints { get; set; } = new();
     public string? CurrentFilter { get; set; }
+    public string? SearchQuery { get; set; }
+    public string? PriorityFilter { get; set; }
 
     public int AllActiveCount { get; set; }
     public int VerifiedAssignedCount { get; set; }
     public int TransferredCount { get; set; }
     public int ReopenedCount { get; set; }
     public int InProgressCount { get; set; }
+
+    public HashSet<string> OverdueComplaintIds { get; set; } = new();
+    public int OverdueCount => OverdueComplaintIds.Count;
+
+    // DSA Component A: Custom Heap Priority Queue Peek (Next Recommended Operational Task)
+    public Complaint? NextRecommendedTask { get; set; }
 
     public int TotalCount => AllActiveCount > 0 ? AllActiveCount : Complaints.Count;
 }
@@ -33,6 +39,13 @@ public class DepartmentComplaintDetailViewModel
     public List<EvidenceItemViewModel> EvidenceItems { get; set; } = new();
     public DepartmentEvidenceUploadViewModel EvidenceUploadModel { get; set; } = new();
     public bool HasValidResolutionEvidence { get; set; }
+
+    public bool IsAckOverdue { get; set; }
+    public bool IsResolutionOverdue { get; set; }
+    public ComplaintDelayRiskCardViewModel? DelayRiskCard { get; set; }
+
+    // DSA Component D: Advisory Duplicate / Recurring Suggestions
+    public List<DuplicateSuggestionViewModel> DuplicateSuggestions { get; set; } = new();
 }
 
 public class AddProgressUpdateViewModel

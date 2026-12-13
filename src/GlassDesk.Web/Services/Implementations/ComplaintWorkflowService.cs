@@ -3,7 +3,9 @@ using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Infrastructure;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Interfaces;
+using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -15,7 +17,9 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
     private readonly ILogger<ComplaintWorkflowService> _logger;
     private readonly INotificationService? _notificationService;
     private readonly IEvidenceService? _evidenceService;
+    private readonly IPublicComplaintDictionaryCache? _dictionaryCache;
     private readonly TimeProvider _timeProvider;
+    private readonly ISlaService _slaService;
     private const int MaxPublicIdGenerationAttempts = 5;
     private const int CitizenReviewWindowDays = 7;
 
@@ -31,13 +35,22 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         ILogger<ComplaintWorkflowService> logger,
         INotificationService? notificationService = null,
         IEvidenceService? evidenceService = null,
-        TimeProvider? timeProvider = null)
+        IPublicComplaintDictionaryCache? dictionaryCache = null,
+        TimeProvider? timeProvider = null,
+        ISlaService? slaService = null)
     {
         _context = context;
         _logger = logger;
         _notificationService = notificationService;
         _evidenceService = evidenceService;
+        _dictionaryCache = dictionaryCache;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _slaService = slaService ?? new SlaService(
+            context,
+            NullLogger<SlaService>.Instance,
+            notificationService,
+            null,
+            _timeProvider);
     }
 
     public async Task<WorkflowResult<Complaint>> SubmitComplaintAsync(SubmitComplaintInput input, ClaimsPrincipal citizenUser)
@@ -204,8 +217,23 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var previousReason = complaint.PriorityReason;
         var previousDeptId = complaint.AssignedDepartmentId;
         var previousDeptName = complaint.AssignedDepartmentName;
+        var previousAssignedAt = complaint.AssignedAtUtc;
+        var previousAckStart = complaint.AckSlaStartedAtUtc;
+        var previousAckDeadline = complaint.AckDeadlineUtc;
+        var previousResStart = complaint.ResolutionSlaStartedAtUtc;
+        var previousResDeadline = complaint.ResolutionSlaDeadlineUtc;
+        var previousPolicyVer = complaint.SlaPolicyVersion;
+        var previousSlaPeriods = complaint.SlaPeriods;
         var previousUpdatedAt = complaint.UpdatedAtUtc;
         var now = UtcNow();
+
+        var policy = await _slaService.GetActivePolicyAsync();
+        var (ackDeadline, resDeadline, initialSlaPeriods) = _slaService.BuildInitialAssignmentSla(
+            department.Id,
+            department.Name,
+            input.OfficialPriority,
+            policy,
+            now);
 
         var update = Builders<Complaint>.Update
             .Set(c => c.Status, ComplaintStatus.VerifiedAssigned)
@@ -213,9 +241,28 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             .Set(c => c.PriorityReason, input.PriorityReason.Trim())
             .Set(c => c.AssignedDepartmentId, department.Id)
             .Set(c => c.AssignedDepartmentName, department.Name)
+            .Set(c => c.AssignedAtUtc, now)
+            .Set(c => c.AckSlaStartedAtUtc, now)
+            .Set(c => c.AckDeadlineUtc, ackDeadline)
+            .Set(c => c.AckSlaMet, (bool?)null)
+            .Set(c => c.ResolutionSlaStartedAtUtc, now)
+            .Set(c => c.ResolutionSlaDeadlineUtc, resDeadline)
+            .Set(c => c.ResolutionSlaStoppedAtUtc, (DateTime?)null)
+            .Set(c => c.ResolutionSlaMet, (bool?)null)
+            .Set(c => c.SlaPolicyVersion, policy.Version)
+            .Set(c => c.SlaPeriods, initialSlaPeriods)
             .Set(c => c.UpdatedAtUtc, now);
 
-        await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, update);
+        var updateResult = await _context.Complaints.UpdateOneAsync(
+            c => c.Id == complaint.Id && (c.Status == ComplaintStatus.Submitted || c.Status == ComplaintStatus.UnderVerification),
+            update
+        );
+
+        if (updateResult.ModifiedCount == 0)
+        {
+            _logger.LogWarning("Atomic verification CAS failed: Complaint {PublicId} status changed concurrently.", complaint.PublicComplaintId);
+            return WorkflowResult<Complaint>.Fail("Verification failed: Complaint status has changed or was verified concurrently.");
+        }
 
         var action = new ComplaintAction
         {
@@ -247,9 +294,18 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.PriorityReason, previousReason)
                 .Set(c => c.AssignedDepartmentId, previousDeptId)
                 .Set(c => c.AssignedDepartmentName, previousDeptName)
+                .Set(c => c.AssignedAtUtc, previousAssignedAt)
+                .Set(c => c.AckSlaStartedAtUtc, previousAckStart)
+                .Set(c => c.AckDeadlineUtc, previousAckDeadline)
+                .Set(c => c.ResolutionSlaStartedAtUtc, previousResStart)
+                .Set(c => c.ResolutionSlaDeadlineUtc, previousResDeadline)
+                .Set(c => c.SlaPolicyVersion, previousPolicyVer)
+                .Set(c => c.SlaPeriods, previousSlaPeriods)
                 .Set(c => c.UpdatedAtUtc, previousUpdatedAt);
 
-            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id && c.Status == ComplaintStatus.VerifiedAssigned && c.UpdatedAtUtc == now,
+                rollback);
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the action history. Verification was rolled back.");
         }
 
@@ -258,7 +314,19 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.PriorityReason = input.PriorityReason.Trim();
         complaint.AssignedDepartmentId = department.Id;
         complaint.AssignedDepartmentName = department.Name;
+        complaint.AssignedAtUtc = now;
+        complaint.AckSlaStartedAtUtc = now;
+        complaint.AckDeadlineUtc = ackDeadline;
+        complaint.AckSlaMet = null;
+        complaint.ResolutionSlaStartedAtUtc = now;
+        complaint.ResolutionSlaDeadlineUtc = resDeadline;
+        complaint.ResolutionSlaStoppedAtUtc = null;
+        complaint.ResolutionSlaMet = null;
+        complaint.SlaPolicyVersion = policy.Version;
+        complaint.SlaPeriods = initialSlaPeriods;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         _logger.LogInformation("Complaint {PublicId} successfully verified by {Verifier} and routed to {Dept}",
             complaint.PublicComplaintId, verifierName, department.Name);
@@ -315,12 +383,19 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
 
         var previousStatus = complaint.Status;
         var previousAcknowledgedAt = complaint.AcknowledgedAtUtc;
+        var previousAckMet = complaint.AckSlaMet;
+        var previousSlaPeriods = complaint.SlaPeriods;
         var previousUpdatedAt = complaint.UpdatedAtUtc;
         var now = UtcNow();
+
+        var (updatedPeriods, ackMet) = _slaService.CloseActiveAcknowledgmentPeriod(complaint.SlaPeriods, now);
+        bool? effectiveAckMet = complaint.AckDeadlineUtc.HasValue ? ackMet : previousAckMet;
 
         var update = Builders<Complaint>.Update
             .Set(c => c.Status, ComplaintStatus.InProgress)
             .Set(c => c.AcknowledgedAtUtc, now)
+            .Set(c => c.AckSlaMet, effectiveAckMet)
+            .Set(c => c.SlaPeriods, updatedPeriods)
             .Set(c => c.UpdatedAtUtc, now);
 
         var updateResult = await _context.Complaints.UpdateOneAsync(
@@ -375,15 +450,23 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             var rollback = Builders<Complaint>.Update
                 .Set(c => c.Status, previousStatus)
                 .Set(c => c.AcknowledgedAtUtc, previousAcknowledgedAt)
+                .Set(c => c.AckSlaMet, previousAckMet)
+                .Set(c => c.SlaPeriods, previousSlaPeriods)
                 .Set(c => c.UpdatedAtUtc, previousUpdatedAt);
 
-            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id && c.Status == ComplaintStatus.InProgress && c.UpdatedAtUtc == now,
+                rollback);
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the action history. Acknowledgment was rolled back.");
         }
 
         complaint.Status = ComplaintStatus.InProgress;
         complaint.AcknowledgedAtUtc = now;
+        complaint.AckSlaMet = effectiveAckMet;
+        complaint.SlaPeriods = updatedPeriods;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         _logger.LogInformation("Complaint {PublicId} successfully acknowledged from {FromStatus} by Officer {Officer} ({Dept})",
             complaint.PublicComplaintId, previousStatus, officerName, officerDeptId);
@@ -432,10 +515,16 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var now = UtcNow();
         var previousUpdatedAt = complaint.UpdatedAtUtc;
 
-        await _context.Complaints.UpdateOneAsync(
-            c => c.Id == complaint.Id,
+        var updateResult = await _context.Complaints.UpdateOneAsync(
+            c => c.Id == complaint.Id && c.AssignedDepartmentId == officerDeptId && c.Status == ComplaintStatus.InProgress,
             Builders<Complaint>.Update.Set(c => c.UpdatedAtUtc, now)
         );
+
+        if (updateResult.ModifiedCount == 0)
+        {
+            _logger.LogWarning("Atomic progress update CAS failed: Complaint {PublicId} status or department changed concurrently.", complaint.PublicComplaintId);
+            return WorkflowResult<Complaint>.Fail("Progress update failed: Complaint status has changed or was modified concurrently.");
+        }
 
         var officerId = officerUser.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
         var officerName = officerUser.Identity?.Name ?? "Department Officer";
@@ -465,11 +554,31 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         {
             _logger.LogError(ex, "Failed to insert progress update timeline action for {PublicId}. Rolling back UpdatedAtUtc.", complaint.PublicComplaintId);
             await _context.Complaints.UpdateOneAsync(
-                c => c.Id == complaint.Id,
+                c => c.Id == complaint.Id
+                     && c.AssignedDepartmentId == officerDeptId
+                     && c.Status == ComplaintStatus.InProgress
+                     && c.UpdatedAtUtc == now,
                 Builders<Complaint>.Update.Set(c => c.UpdatedAtUtc, previousUpdatedAt)
             );
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the progress update. Update was rolled back.");
         }
+
+        var postCheck = await _context.Complaints
+            .Find(c => c.Id == complaint.Id)
+            .Project(c => new { c.Status, c.AssignedDepartmentId })
+            .FirstOrDefaultAsync();
+
+        if (postCheck == null || postCheck.Status != ComplaintStatus.InProgress || postCheck.AssignedDepartmentId != officerDeptId)
+        {
+            _logger.LogWarning(
+                "Concurrent state change detected after progress action insert on {PublicId} (Current Status={Status}, Dept={Dept}). Compensating action {ActionId}.",
+                complaint.PublicComplaintId, postCheck?.Status, postCheck?.AssignedDepartmentId, action.Id);
+
+            await _context.ComplaintActions.DeleteOneAsync(a => a.Id == action.Id);
+            return WorkflowResult<Complaint>.Fail("Progress update failed: Complaint status or department assignment changed concurrently.");
+        }
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         complaint.UpdatedAtUtc = now;
         _logger.LogInformation("Progress update added to complaint {PublicId} by Officer {Officer}", complaint.PublicComplaintId, officerName);
@@ -568,8 +677,22 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var previousTransferCount = complaint.TransferCount;
         var previousTransferredAt = complaint.TransferredAtUtc;
         var previousAcknowledgedAt = complaint.AcknowledgedAtUtc;
+        var previousAckStart = complaint.AckSlaStartedAtUtc;
+        var previousAckDeadline = complaint.AckDeadlineUtc;
+        var previousAckMet = complaint.AckSlaMet;
+        var previousSlaPeriods = complaint.SlaPeriods;
         var previousUpdatedAt = complaint.UpdatedAtUtc;
         var now = UtcNow();
+
+        var policy = await _slaService.GetActivePolicyAsync();
+        var priority = complaint.OfficialPriority ?? PriorityLevel.Normal;
+        var (updatedPeriods, newAckDeadline) = _slaService.ApplyTransferAcknowledgmentReset(
+            complaint.SlaPeriods,
+            targetDepartment.Id,
+            targetDepartment.Name,
+            priority,
+            policy,
+            now);
 
         var update = Builders<Complaint>.Update
             .Set(c => c.Status, ComplaintStatus.Transferred)
@@ -580,6 +703,10 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             .Set(c => c.TransferCount, previousTransferCount + 1)
             .Set(c => c.TransferredAtUtc, now)
             .Set(c => c.AcknowledgedAtUtc, (DateTime?)null)
+            .Set(c => c.AckSlaStartedAtUtc, now)
+            .Set(c => c.AckDeadlineUtc, newAckDeadline)
+            .Set(c => c.AckSlaMet, (bool?)null)
+            .Set(c => c.SlaPeriods, updatedPeriods)
             .Set(c => c.UpdatedAtUtc, now);
 
         var updateResult = await _context.Complaints.UpdateOneAsync(
@@ -631,7 +758,7 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         catch (Exception ex)
         {
             _logger.LogError(ex,
-                "Failed to insert timeline action for {PublicId} transfer. Rolling back complaint state.",
+                "Failed to insert timeline action for {PublicId}. Rolling back complaint state.",
                 complaint.PublicComplaintId);
 
             var rollback = Builders<Complaint>.Update
@@ -643,9 +770,15 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.TransferCount, previousTransferCount)
                 .Set(c => c.TransferredAtUtc, previousTransferredAt)
                 .Set(c => c.AcknowledgedAtUtc, previousAcknowledgedAt)
+                .Set(c => c.AckSlaStartedAtUtc, previousAckStart)
+                .Set(c => c.AckDeadlineUtc, previousAckDeadline)
+                .Set(c => c.AckSlaMet, previousAckMet)
+                .Set(c => c.SlaPeriods, previousSlaPeriods)
                 .Set(c => c.UpdatedAtUtc, previousUpdatedAt);
 
-            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id && c.Status == ComplaintStatus.Transferred && c.UpdatedAtUtc == now,
+                rollback);
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the transfer history. Transfer was rolled back.");
         }
 
@@ -657,7 +790,13 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.TransferCount = previousTransferCount + 1;
         complaint.TransferredAtUtc = now;
         complaint.AcknowledgedAtUtc = null;
+        complaint.AckSlaStartedAtUtc = now;
+        complaint.AckDeadlineUtc = newAckDeadline;
+        complaint.AckSlaMet = null;
+        complaint.SlaPeriods = updatedPeriods;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -740,8 +879,6 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             return WorkflowResult<Complaint>.Fail($"Invalid workflow action: Resolution can only be submitted when status is 'InProgress'. Current status: '{complaint.Status}'.");
         }
 
-        // Mandatory resolution evidence validation via Module 3 IEvidenceService
-        // If complaint was reopened or dispute-upheld, require fresh ResolutionEvidence uploaded on/after ReopenedAtUtc
         if (_evidenceService == null)
         {
             return WorkflowResult<Complaint>.Fail("System error: Evidence validation service is unavailable.");
@@ -769,7 +906,13 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var prevResByName = complaint.ResolvedByName;
         var prevResAt = complaint.ResolutionSubmittedAtUtc;
         var prevDeadline = complaint.ReviewDeadlineUtc;
+        var prevResStopped = complaint.ResolutionSlaStoppedAtUtc;
+        var prevResMet = complaint.ResolutionSlaMet;
+        var prevSlaPeriods = complaint.SlaPeriods;
         var prevUpdatedAt = complaint.UpdatedAtUtc;
+
+        var (updatedPeriods, resMet) = _slaService.CloseActiveResolutionPeriod(complaint.SlaPeriods, now);
+        bool? effectiveResMet = complaint.ResolutionSlaDeadlineUtc.HasValue ? resMet : prevResMet;
 
         var update = Builders<Complaint>.Update
             .Set(c => c.Status, ComplaintStatus.AwaitingCitizenReview)
@@ -778,6 +921,9 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             .Set(c => c.ResolvedByName, officerName)
             .Set(c => c.ResolutionSubmittedAtUtc, now)
             .Set(c => c.ReviewDeadlineUtc, deadline)
+            .Set(c => c.ResolutionSlaStoppedAtUtc, now)
+            .Set(c => c.ResolutionSlaMet, effectiveResMet)
+            .Set(c => c.SlaPeriods, updatedPeriods)
             .Set(c => c.UpdatedAtUtc, now);
 
         var updateResult = await _context.Complaints.UpdateOneAsync(
@@ -822,9 +968,14 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.ResolvedByName, prevResByName)
                 .Set(c => c.ResolutionSubmittedAtUtc, prevResAt)
                 .Set(c => c.ReviewDeadlineUtc, prevDeadline)
+                .Set(c => c.ResolutionSlaStoppedAtUtc, prevResStopped)
+                .Set(c => c.ResolutionSlaMet, prevResMet)
+                .Set(c => c.SlaPeriods, prevSlaPeriods)
                 .Set(c => c.UpdatedAtUtc, prevUpdatedAt);
 
-            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id && c.Status == ComplaintStatus.AwaitingCitizenReview && c.UpdatedAtUtc == now,
+                rollback);
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording resolution history. Submission was rolled back.");
         }
 
@@ -834,7 +985,12 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.ResolvedByName = officerName;
         complaint.ResolutionSubmittedAtUtc = now;
         complaint.ReviewDeadlineUtc = deadline;
+        complaint.ResolutionSlaStoppedAtUtc = now;
+        complaint.ResolutionSlaMet = effectiveResMet;
+        complaint.SlaPeriods = updatedPeriods;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -950,6 +1106,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.ClosedAtUtc = now;
         complaint.ClosureReason = closureReason;
         complaint.UpdatedAtUtc = now;
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -1067,6 +1225,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.DisputedAtUtc = now;
         complaint.UpdatedAtUtc = now;
 
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
+
         if (_notificationService != null)
         {
             try
@@ -1161,6 +1321,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             candidate.UpdatedAtUtc = now;
             closedCount++;
 
+            _dictionaryCache?.Invalidate(candidate.PublicComplaintId);
+
             if (_notificationService != null)
             {
                 try
@@ -1220,6 +1382,15 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var prevDeadline = complaint.ReviewDeadlineUtc;
         var prevClosedAt = complaint.ClosedAtUtc;
         var prevClosureReason = complaint.ClosureReason;
+        var prevAckStart = complaint.AckSlaStartedAtUtc;
+        var prevAckDeadline = complaint.AckDeadlineUtc;
+        var prevAckMet = complaint.AckSlaMet;
+        var prevResStart = complaint.ResolutionSlaStartedAtUtc;
+        var prevResDeadline = complaint.ResolutionSlaDeadlineUtc;
+        var prevResStopped = complaint.ResolutionSlaStoppedAtUtc;
+        var prevResMet = complaint.ResolutionSlaMet;
+        var prevPolicyVer = complaint.SlaPolicyVersion;
+        var prevSlaPeriods = complaint.SlaPeriods;
         var prevUpdatedAt = complaint.UpdatedAtUtc;
 
         var targetStatus = input.ApproveDispute
@@ -1227,8 +1398,29 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             : ComplaintStatus.ResolvedSupervisorUpheld;
 
         UpdateDefinition<Complaint> update;
+        List<SlaPeriodRecord>? reopenedSlaPeriods = null;
+        DateTime? newAckDeadline = null;
+        DateTime? newResDeadline = null;
+        int? newPolicyVer = null;
+
         if (input.ApproveDispute)
         {
+            var policy = await _slaService.GetActivePolicyAsync();
+            var priority = complaint.OfficialPriority ?? PriorityLevel.Normal;
+            var reset = _slaService.ApplyReopenSlaReset(
+                complaint.SlaPeriods,
+                complaint.AssignedDepartmentId,
+                complaint.AssignedDepartmentName,
+                priority,
+                policy,
+                now,
+                "Dispute Approved (Reopened for Rework)");
+
+            reopenedSlaPeriods = reset.UpdatedPeriods;
+            newAckDeadline = reset.NewAckDeadlineUtc;
+            newResDeadline = reset.NewResolutionDeadlineUtc;
+            newPolicyVer = policy.Version;
+
             update = Builders<Complaint>.Update
                 .Set(c => c.Status, ComplaintStatus.Reopened)
                 .Set(c => c.SupervisorDecisionReason, decisionReason)
@@ -1239,6 +1431,15 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.ReopenCount, prevReopenCount + 1)
                 .Set(c => c.AcknowledgedAtUtc, (DateTime?)null)
                 .Set(c => c.ReviewDeadlineUtc, (DateTime?)null)
+                .Set(c => c.AckSlaStartedAtUtc, now)
+                .Set(c => c.AckDeadlineUtc, newAckDeadline)
+                .Set(c => c.AckSlaMet, (bool?)null)
+                .Set(c => c.ResolutionSlaStartedAtUtc, now)
+                .Set(c => c.ResolutionSlaDeadlineUtc, newResDeadline)
+                .Set(c => c.ResolutionSlaStoppedAtUtc, (DateTime?)null)
+                .Set(c => c.ResolutionSlaMet, (bool?)null)
+                .Set(c => c.SlaPolicyVersion, policy.Version)
+                .Set(c => c.SlaPeriods, reopenedSlaPeriods)
                 .Set(c => c.UpdatedAtUtc, now);
         }
         else
@@ -1302,9 +1503,20 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.ReviewDeadlineUtc, prevDeadline)
                 .Set(c => c.ClosedAtUtc, prevClosedAt)
                 .Set(c => c.ClosureReason, prevClosureReason)
+                .Set(c => c.AckSlaStartedAtUtc, prevAckStart)
+                .Set(c => c.AckDeadlineUtc, prevAckDeadline)
+                .Set(c => c.AckSlaMet, prevAckMet)
+                .Set(c => c.ResolutionSlaStartedAtUtc, prevResStart)
+                .Set(c => c.ResolutionSlaDeadlineUtc, prevResDeadline)
+                .Set(c => c.ResolutionSlaStoppedAtUtc, prevResStopped)
+                .Set(c => c.ResolutionSlaMet, prevResMet)
+                .Set(c => c.SlaPolicyVersion, prevPolicyVer)
+                .Set(c => c.SlaPeriods, prevSlaPeriods)
                 .Set(c => c.UpdatedAtUtc, prevUpdatedAt);
 
-            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id && c.Status == targetStatus && c.UpdatedAtUtc == now,
+                rollback);
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the dispute decision. Action was rolled back.");
         }
 
@@ -1320,12 +1532,23 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             complaint.ReopenCount = prevReopenCount + 1;
             complaint.AcknowledgedAtUtc = null;
             complaint.ReviewDeadlineUtc = null;
+            complaint.AckSlaStartedAtUtc = now;
+            complaint.AckDeadlineUtc = newAckDeadline;
+            complaint.AckSlaMet = null;
+            complaint.ResolutionSlaStartedAtUtc = now;
+            complaint.ResolutionSlaDeadlineUtc = newResDeadline;
+            complaint.ResolutionSlaStoppedAtUtc = null;
+            complaint.ResolutionSlaMet = null;
+            complaint.SlaPolicyVersion = newPolicyVer;
+            complaint.SlaPeriods = reopenedSlaPeriods!;
         }
         else
         {
             complaint.ClosedAtUtc = now;
             complaint.ClosureReason = "Supervisor upheld department resolution following dispute review.";
         }
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -1450,6 +1673,8 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         complaint.ReopenRequestedAtUtc = now;
         complaint.UpdatedAtUtc = now;
 
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
+
         if (_notificationService != null)
         {
             try
@@ -1508,6 +1733,15 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
         var prevReopenCount = complaint.ReopenCount;
         var prevAckAt = complaint.AcknowledgedAtUtc;
         var prevDeadline = complaint.ReviewDeadlineUtc;
+        var prevAckStart = complaint.AckSlaStartedAtUtc;
+        var prevAckDeadline = complaint.AckDeadlineUtc;
+        var prevAckMet = complaint.AckSlaMet;
+        var prevResStart = complaint.ResolutionSlaStartedAtUtc;
+        var prevResDeadline = complaint.ResolutionSlaDeadlineUtc;
+        var prevResStopped = complaint.ResolutionSlaStoppedAtUtc;
+        var prevResMet = complaint.ResolutionSlaMet;
+        var prevPolicyVer = complaint.SlaPolicyVersion;
+        var prevSlaPeriods = complaint.SlaPeriods;
         var prevUpdatedAt = complaint.UpdatedAtUtc;
 
         var targetStatus = input.ApproveReopening
@@ -1515,8 +1749,29 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             : restoredClosedStatus;
 
         UpdateDefinition<Complaint> update;
+        List<SlaPeriodRecord>? reopenedSlaPeriods = null;
+        DateTime? newAckDeadline = null;
+        DateTime? newResDeadline = null;
+        int? newPolicyVer = null;
+
         if (input.ApproveReopening)
         {
+            var policy = await _slaService.GetActivePolicyAsync();
+            var priority = complaint.OfficialPriority ?? PriorityLevel.Normal;
+            var reset = _slaService.ApplyReopenSlaReset(
+                complaint.SlaPeriods,
+                complaint.AssignedDepartmentId,
+                complaint.AssignedDepartmentName,
+                priority,
+                policy,
+                now,
+                "Reopening Approved");
+
+            reopenedSlaPeriods = reset.UpdatedPeriods;
+            newAckDeadline = reset.NewAckDeadlineUtc;
+            newResDeadline = reset.NewResolutionDeadlineUtc;
+            newPolicyVer = policy.Version;
+
             update = Builders<Complaint>.Update
                 .Set(c => c.Status, ComplaintStatus.Reopened)
                 .Set(c => c.SupervisorDecisionReason, decisionReason)
@@ -1528,6 +1783,15 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.AcknowledgedAtUtc, (DateTime?)null)
                 .Set(c => c.ReviewDeadlineUtc, (DateTime?)null)
                 .Set(c => c.PreviousClosedStatus, (ComplaintStatus?)null)
+                .Set(c => c.AckSlaStartedAtUtc, now)
+                .Set(c => c.AckDeadlineUtc, newAckDeadline)
+                .Set(c => c.AckSlaMet, (bool?)null)
+                .Set(c => c.ResolutionSlaStartedAtUtc, now)
+                .Set(c => c.ResolutionSlaDeadlineUtc, newResDeadline)
+                .Set(c => c.ResolutionSlaStoppedAtUtc, (DateTime?)null)
+                .Set(c => c.ResolutionSlaMet, (bool?)null)
+                .Set(c => c.SlaPolicyVersion, policy.Version)
+                .Set(c => c.SlaPeriods, reopenedSlaPeriods)
                 .Set(c => c.UpdatedAtUtc, now);
         }
         else
@@ -1587,9 +1851,20 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                 .Set(c => c.ReopenCount, prevReopenCount)
                 .Set(c => c.AcknowledgedAtUtc, prevAckAt)
                 .Set(c => c.ReviewDeadlineUtc, prevDeadline)
+                .Set(c => c.AckSlaStartedAtUtc, prevAckStart)
+                .Set(c => c.AckDeadlineUtc, prevAckDeadline)
+                .Set(c => c.AckSlaMet, prevAckMet)
+                .Set(c => c.ResolutionSlaStartedAtUtc, prevResStart)
+                .Set(c => c.ResolutionSlaDeadlineUtc, prevResDeadline)
+                .Set(c => c.ResolutionSlaStoppedAtUtc, prevResStopped)
+                .Set(c => c.ResolutionSlaMet, prevResMet)
+                .Set(c => c.SlaPolicyVersion, prevPolicyVer)
+                .Set(c => c.SlaPeriods, prevSlaPeriods)
                 .Set(c => c.UpdatedAtUtc, prevUpdatedAt);
 
-            await _context.Complaints.UpdateOneAsync(c => c.Id == complaint.Id, rollback);
+            await _context.Complaints.UpdateOneAsync(
+                c => c.Id == complaint.Id && c.Status == targetStatus && c.UpdatedAtUtc == now,
+                rollback);
             return WorkflowResult<Complaint>.Fail("A consistency error occurred while recording the reopening decision. Action was rolled back.");
         }
 
@@ -1606,7 +1881,18 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
             complaint.ReopenCount = prevReopenCount + 1;
             complaint.AcknowledgedAtUtc = null;
             complaint.ReviewDeadlineUtc = null;
+            complaint.AckSlaStartedAtUtc = now;
+            complaint.AckDeadlineUtc = newAckDeadline;
+            complaint.AckSlaMet = null;
+            complaint.ResolutionSlaStartedAtUtc = now;
+            complaint.ResolutionSlaDeadlineUtc = newResDeadline;
+            complaint.ResolutionSlaStoppedAtUtc = null;
+            complaint.ResolutionSlaMet = null;
+            complaint.SlaPolicyVersion = newPolicyVer;
+            complaint.SlaPeriods = reopenedSlaPeriods!;
         }
+
+        _dictionaryCache?.Invalidate(complaint.PublicComplaintId);
 
         if (_notificationService != null)
         {
@@ -1754,7 +2040,6 @@ public class ComplaintWorkflowService : IComplaintWorkflowService
                  c.Status == ComplaintStatus.ClosedNoCitizenResponse ||
                  c.Status == ComplaintStatus.ResolvedSupervisorUpheld);
 
-        // Project ONLY Rating (never individual comments or CitizenIds) for privacy-safe aggregate stats
         var ratings = await _context.ComplaintFeedbacks
             .Find(_ => true)
             .Project(f => f.Rating)

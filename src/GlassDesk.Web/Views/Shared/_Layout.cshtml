@@ -1,4 +1,4 @@
-﻿@using System.Security.Claims
+@using System.Security.Claims
 @inject GlassDesk.Web.Services.Interfaces.INotificationService NotificationService
 @{
     int unreadNotifications = 0;
@@ -10,37 +10,51 @@
     }
 }
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Glass Desk</title>
 
-    <!-- Anti-FOUC theme loader: runs synchronously before body render -->
     <script>
-            (function () {
-                const savedTheme = localStorage.getItem('glassdesk-theme') || 'dark';
-                document.documentElement.setAttribute('data-theme', savedTheme);
-            })();
+        (function () {
+            const savedTheme = localStorage.getItem('glassdesk-theme-v2') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+        })();
     </script>
 
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
+    <div class="tools">
+        <button type="button" id="lang" lang="ur">اردو</button>
+        <button type="button" id="smaller" aria-label="Smaller text">A−</button>
+        <button type="button" id="bigger" aria-label="Bigger text">A+</button>
+        <button type="button" id="contrast" aria-label="High contrast">◐</button>
+        <button type="button" id="helpBtn">Help</button>
+    </div>
+
+    <dialog id="help">
+        <h2>How can we help?</h2>
+        <details><summary>How do I file a complaint?</summary><p>Sign in as a citizen, choose Submit Complaint and follow the three steps.</p></details>
+        <details><summary>How do I check progress?</summary><p>Open My Complaints or use Track Complaint with your reference ID to see its history.</p></details>
+        <details><summary>What if the problem is not fixed?</summary><p>Open the resolved complaint and dispute the resolution. A supervisor will review it.</p></details>
+        <form method="dialog"><button class="btn btn-primary">Close</button></form>
+    </dialog>
+
     <header class="app-navbar">
         <div class="navbar-container">
-            <!-- Brand Mark & Slogan -->
             <a class="brand-wrapper" asp-controller="Home" asp-action="Index">
-                <div class="brand-mark">GD</div>
+                <div class="brand-mark">✓</div>
                 <div class="brand-text">
                     <span class="brand-title">Glass Desk</span>
                     <span class="brand-slogan">Every Concern. Clear Progress.</span>
                 </div>
             </a>
 
-            <!-- Role-Specific Navigation Links -->
             <ul class="nav-links">
                 <li><a class="nav-link" asp-controller="Home" asp-action="Index">Home</a></li>
+                <li><a class="nav-link" asp-controller="Home" asp-action="Track">Track Complaint</a></li>
 
                 @if (User.Identity?.IsAuthenticated == true)
                 {
@@ -56,20 +70,30 @@
                     @if (User.IsInRole("DepartmentOfficer"))
                     {
                         <li><a class="nav-link" asp-controller="Department" asp-action="Queue">Department Tasks</a></li>
+                        <li><a class="nav-link" asp-controller="Analytics" asp-action="Department">Analytics</a></li>
+                        <li><a class="nav-link" asp-controller="Predictions" asp-action="Department">Predictions</a></li>
+                        <li><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports</a></li>
                     }
                     @if (User.IsInRole("Supervisor"))
                     {
-                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Reviews">Disputes &amp; Reopenings</a></li>
+                        <li><a class="nav-link" asp-controller="Supervisor" asp-action="Reviews">Disputes &amp; Overdue</a></li>
                         <li><a class="nav-link" asp-controller="Supervisor" asp-action="Transfers">Transfer Oversight</a></li>
+                        <li><a class="nav-link" asp-controller="Analytics" asp-action="Index">Analytics</a></li>
+                        <li><a class="nav-link" asp-controller="Predictions" asp-action="Index">Predictions</a></li>
+                        <li><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports</a></li>
                     }
                     @if (User.IsInRole("Administrator"))
                     {
-                        <li><a class="nav-link" href="#" style="opacity: 0.6; cursor: not-allowed;" title="Admin Settings (Phase 4)">Admin Panel</a></li>
+                        <li><a class="nav-link" asp-controller="Admin" asp-action="Staff">Staff</a></li>
+                        <li><a class="nav-link" asp-controller="Admin" asp-action="SlaSettings">SLA Settings</a></li>
+                        <li><a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">Audit Logs</a></li>
+                        <li><a class="nav-link" asp-controller="Analytics" asp-action="Index">Analytics</a></li>
+                        <li><a class="nav-link" asp-controller="Predictions" asp-action="Index">Predictions</a></li>
+                        <li><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports</a></li>
                     }
                 }
             </ul>
 
-            <!-- Navigation Actions: Notifications, Theme Toggle & Authentication -->
             <div class="nav-actions">
                 @if (showNotificationsBell)
                 {
@@ -84,14 +108,14 @@
                 }
 
                 <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Toggle Light/Dark Theme">
-                    <span id="themeToggleIcon">☀️</span>
-                    <span id="themeToggleText">Light</span>
+                    <span id="themeToggleIcon">🌙</span>
+                    <span id="themeToggleText">Dark</span>
                 </button>
 
                 @if (User.Identity?.IsAuthenticated == true)
                 {
-                    <div style="display: flex; align-items: center; gap: 0.75rem;">
-                        <span style="font-weight: 500; font-size: 0.85rem; color: var(--text-primary);">
+                    <div style="display: flex; align-items: center; gap: 0.65rem;">
+                        <span style="font-weight: 600; font-size: 0.85rem; color: var(--text-primary);">
                             @User.Identity.Name
                         </span>
                         <span class="role-badge">
@@ -99,9 +123,7 @@
                         </span>
                         <form asp-controller="Account" asp-action="Logout" method="post" style="display: inline; margin: 0;">
                             @Html.AntiForgeryToken()
-                            <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
-                                Sign Out
-                            </button>
+                            <button type="submit" class="btn btn-secondary btn-sm">Sign Out</button>
                         </form>
                     </div>
                 }
@@ -116,20 +138,19 @@
         </div>
     </header>
 
-    <!-- Global Feedback / Toast Banners -->
     <main class="app-container">
         @if (TempData["SuccessMessage"] != null)
         {
-            <div class="card" style="border-left: 4px solid #10b981; margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
-                <span style="color: #34d399; font-weight: 600;">✓ Success:</span>
+            <div class="card" style="border-left: 4px solid var(--ok); margin-bottom: 1.25rem; padding: 0.9rem 1.2rem;">
+                <span style="color: var(--ok); font-weight: 700;">✓ Success:</span>
                 <span style="color: var(--text-primary); margin-left: 0.5rem;">@TempData["SuccessMessage"]</span>
             </div>
         }
 
         @if (TempData["ErrorMessage"] != null)
         {
-            <div class="card" style="border-left: 4px solid #ef4444; margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
-                <span style="color: #f87171; font-weight: 600;">✕ Notice:</span>
+            <div class="card" style="border-left: 4px solid var(--bad); margin-bottom: 1.25rem; padding: 0.9rem 1.2rem;">
+                <span style="color: var(--bad); font-weight: 700;">✕ Notice:</span>
                 <span style="color: var(--text-primary); margin-left: 0.5rem;">@TempData["ErrorMessage"]</span>
             </div>
         }
@@ -137,13 +158,12 @@
         @RenderBody()
     </main>
 
-    <!-- Academic Footer -->
     <footer class="app-footer">
         <div class="footer-content">
             <div>
-                <strong>Glass Desk</strong> — <em>Report It. Track It. Resolve It.</em>
-                <div style="font-size: 0.75rem; margin-top: 0.25rem;">
-                    Software Engineering • Data Structures &amp; Algorithms • Computer Networking
+                <strong>Glass Desk</strong> — <em>Every Concern. Clear Progress.</em>
+                <div style="font-size: 0.78rem; margin-top: 0.25rem;">
+                    Software Engineering • Data Structures &amp; Algorithms • Introduction to Data Science • Computer Networking
                 </div>
             </div>
             <div>
@@ -152,35 +172,41 @@
         </div>
     </footer>
 
-    <!-- Theme Toggle JavaScript -->
+    <button type="button" id="toTop" aria-label="Back to top">↑</button>
+
     <script>
-            document.addEventListener('DOMContentLoaded', () => {
-                const toggleBtn = document.getElementById('themeToggleBtn');
-                const toggleIcon = document.getElementById('themeToggleIcon');
-                const toggleText = document.getElementById('themeToggleText');
+        document.addEventListener('DOMContentLoaded', () => {
+            const toggleBtn = document.getElementById('themeToggleBtn');
+            const toggleIcon = document.getElementById('themeToggleIcon');
+            const toggleText = document.getElementById('themeToggleText');
 
-                function updateToggleUI(theme) {
-                    if (theme === 'light') {
-                        toggleIcon.textContent = '🌙';
-                        toggleText.textContent = 'Dark';
-                    } else {
-                        toggleIcon.textContent = '☀️';
-                        toggleText.textContent = 'Light';
-                    }
+            function updateToggleUI(theme) {
+                if (!toggleIcon || !toggleText) return;
+                if (theme === 'light') {
+                    toggleIcon.textContent = '🌙';
+                    toggleText.textContent = 'Dark';
+                } else {
+                    toggleIcon.textContent = '☀️';
+                    toggleText.textContent = 'Light';
                 }
+            }
 
-                const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-                updateToggleUI(currentTheme);
+            const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+            updateToggleUI(currentTheme);
 
+            if (toggleBtn) {
                 toggleBtn.addEventListener('click', () => {
-                    const activeTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+                    const activeTheme = document.documentElement.getAttribute('data-theme') || 'light';
                     const newTheme = activeTheme === 'dark' ? 'light' : 'dark';
                     document.documentElement.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('glassdesk-theme', newTheme);
+                    localStorage.setItem('glassdesk-theme-v2', newTheme);
                     updateToggleUI(newTheme);
                 });
-            });
+            }
+        });
     </script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/access.js" asp-append-version="true"></script>
 
     @await RenderSectionAsync("Scripts", required: false)
 </body>

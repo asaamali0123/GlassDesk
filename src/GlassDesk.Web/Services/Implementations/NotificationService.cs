@@ -29,7 +29,6 @@ public class NotificationService : INotificationService
         var eventBase = $"transfer:{complaint.Id}:{complaint.TransferCount}:{(complaint.TransferredAtUtc ?? now).Ticks}";
         var batch = new List<Notification>();
 
-        // 1. Destination Department Officers (never Supervisors)
         await AppendDepartmentOfficerNotificationsAsync(
             batch,
             complaint,
@@ -40,7 +39,6 @@ public class NotificationService : INotificationService
             $"Complaint {complaint.PublicComplaintId} ('{complaint.Title}') was transferred from {fromDepartmentName} to {toDepartmentName} and awaits department acknowledgment.",
             now);
 
-        // 2. Owning Citizen
         AppendCitizenNotification(
             batch,
             complaint,
@@ -102,7 +100,6 @@ public class NotificationService : INotificationService
         var stamp = (complaint.DisputedAtUtc ?? now).Ticks;
         var batch = new List<Notification>();
 
-        // 1. Supervisors: dispute review required
         await AppendSupervisorNotificationsAsync(
             batch,
             complaint,
@@ -112,7 +109,6 @@ public class NotificationService : INotificationService
             $"Citizen disputed the resolution for complaint {complaint.PublicComplaintId} ('{complaint.Title}'). Supervisory review is required.",
             now);
 
-        // 2. Assigned Department Officers
         if (!string.IsNullOrWhiteSpace(complaint.AssignedDepartmentId))
         {
             await AppendDepartmentOfficerNotificationsAsync(
@@ -252,6 +248,42 @@ public class NotificationService : INotificationService
         await InsertIdempotentlyAsync(batch, complaint.PublicComplaintId);
     }
 
+    public async Task CreateSlaOverdueNotificationsAsync(
+        Complaint complaint,
+        string slaType,
+        DateTime deadlineUtc,
+        string eventKeyPrefix)
+    {
+        var now = DateTime.UtcNow;
+        var batch = new List<Notification>();
+        var deptName = complaint.AssignedDepartmentName ?? "Assigned Department";
+        var priorityLabel = complaint.OfficialPriority?.ToString() ?? "Normal";
+
+        await AppendSupervisorNotificationsAsync(
+            batch,
+            complaint,
+            $"SlaOverdue{slaType}",
+            $"{eventKeyPrefix}:supervisor",
+            $"SLA Escalation ({slaType} Overdue): {complaint.PublicComplaintId}",
+            $"{slaType} SLA deadline ({deadlineUtc:yyyy-MM-dd HH:mm} UTC) breached for {priorityLabel}-priority complaint {complaint.PublicComplaintId} assigned to {deptName}.",
+            now);
+
+        if (!string.IsNullOrWhiteSpace(complaint.AssignedDepartmentId))
+        {
+            await AppendDepartmentOfficerNotificationsAsync(
+                batch,
+                complaint,
+                complaint.AssignedDepartmentId,
+                $"SlaOverdue{slaType}",
+                $"{eventKeyPrefix}:dept:{complaint.AssignedDepartmentId}",
+                $"Overdue {slaType} SLA Alert: {complaint.PublicComplaintId}",
+                $"{slaType} SLA deadline ({deadlineUtc:yyyy-MM-dd HH:mm} UTC) has passed for {priorityLabel}-priority complaint {complaint.PublicComplaintId}. Immediate attention required.",
+                now);
+        }
+
+        await InsertIdempotentlyAsync(batch, complaint.PublicComplaintId);
+    }
+
     public async Task<List<Notification>> GetUserNotificationsAsync(ClaimsPrincipal user, int limit = 50)
     {
         var filter = BuildUserAudienceFilter(user);
@@ -352,7 +384,6 @@ public class NotificationService : INotificationService
         var now = DateTime.UtcNow;
         var updatedCount = 0;
 
-        // 1. Mark personal notifications read
         var personalFilter = Builders<Notification>.Filter.And(
             Builders<Notification>.Filter.Eq(n => n.RecipientUserId, userId),
             Builders<Notification>.Filter.Eq(n => n.IsRead, false)
@@ -365,7 +396,6 @@ public class NotificationService : INotificationService
         var personalResult = await _context.Notifications.UpdateManyAsync(personalFilter, personalUpdate);
         updatedCount += (int)personalResult.ModifiedCount;
 
-        // 2. Mark department-scoped fallback notifications read for this officer
         if (user.IsInRole(UserRole.DepartmentOfficer.ToString()) && !string.IsNullOrEmpty(deptId))
         {
             var deptFallbackFilter = Builders<Notification>.Filter.And(
@@ -380,7 +410,6 @@ public class NotificationService : INotificationService
             updatedCount += (int)deptResult.ModifiedCount;
         }
 
-        // 3. Mark role-scoped fallback notifications read for Supervisor
         if (user.IsInRole(UserRole.Supervisor.ToString()))
         {
             var supFallbackFilter = Builders<Notification>.Filter.And(
@@ -604,7 +633,10 @@ public class NotificationService : INotificationService
 
         if (user.IsInRole(UserRole.Supervisor.ToString()))
         {
-            var supervisorFallbackFilter = Builders<Notification>.Filter.Eq(n => n.TargetRole, UserRole.Supervisor);
+            var supervisorFallbackFilter = Builders<Notification>.Filter.And(
+                Builders<Notification>.Filter.Eq(n => n.RecipientUserId, null),
+                Builders<Notification>.Filter.Eq(n => n.TargetRole, UserRole.Supervisor)
+            );
 
             return Builders<Notification>.Filter.Or(personalFilter, supervisorFallbackFilter);
         }

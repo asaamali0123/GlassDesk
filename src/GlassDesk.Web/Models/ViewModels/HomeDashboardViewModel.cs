@@ -1,4 +1,6 @@
-﻿namespace GlassDesk.Web.Models.ViewModels;
+﻿using GlassDesk.Web.Models.Dtos;
+
+namespace GlassDesk.Web.Models.ViewModels;
 
 public class HomeDashboardViewModel
 {
@@ -11,4 +13,7 @@ public class HomeDashboardViewModel
     public int PositivePercentage => TotalFeedbackResponses > 0
         ? (int)Math.Round((PositiveRatingCount * 100.0) / TotalFeedbackResponses)
         : 0;
+
+    public IdsSevenIndicatorsDto? PublicIndicators { get; set; }
+    public bool IsAnalyticsOnline { get; set; }
 }

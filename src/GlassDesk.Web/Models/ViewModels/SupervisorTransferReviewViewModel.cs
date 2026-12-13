@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -57,12 +57,16 @@ public class SupervisorComplaintAuditViewModel
     public Complaint Complaint { get; set; } = new();
     public List<ComplaintAction> Timeline { get; set; } = new();
     public List<EvidenceItemViewModel> EvidenceItems { get; set; } = new();
+    public bool IsAckOverdue { get; set; }
+    public bool IsResolutionOverdue { get; set; }
+    public ComplaintDelayRiskCardViewModel? DelayRiskCard { get; set; }
 }
 
 public class SupervisorReviewQueueViewModel
 {
     public List<Complaint> DisputedComplaints { get; set; } = new();
     public List<Complaint> ReopeningRequests { get; set; } = new();
+    public List<Complaint> OverdueComplaints { get; set; } = new();
     public List<Complaint> RecentReviewedDecisions { get; set; } = new();
 }
 

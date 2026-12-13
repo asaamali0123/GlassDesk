@@ -5,69 +5,137 @@
 }
 
 <div style="margin-bottom: 2rem;">
-    <!-- Desk Header -->
     <div style="margin-bottom: 1.5rem;">
         <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
             Department Desk &bull; @Model.DepartmentName
         </span>
-        <h2>Operational Work Queue</h2>
-        <p style="margin-bottom: 0;">Manage assigned, transferred, and reopened civic issues, acknowledge intake, log progress milestones, upload evidence, and submit resolutions.</p>
+        <h2>Operational Work Queue (DSA Prioritized)</h2>
+        <p style="margin-bottom: 0;">Managed via custom Binary Min-Heap Priority Queue. Complaints are ordered deterministically by Priority, active SLA deadline, arrival time, and public ID.</p>
     </div>
 
+    <!-- DSA Component A: Next Recommended Priority Task Card (Heap Peek) -->
+    @if (Model.NextRecommendedTask != null)
+    {
+        var next = Model.NextRecommendedTask;
+        <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--brand-primary); background: linear-gradient(135deg, var(--bg-surface), var(--bg-surface-elevated)); padding: 1.15rem 1.35rem;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <span style="font-size: 0.75rem; color: var(--brand-primary); text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em;">
+                        ⚡ Next Recommended Operational Task (Heap Peek O(1))
+                    </span>
+                    <h3 style="margin: 0.3rem 0 0.25rem 0;">
+                        <a asp-action="Details" asp-route-id="@next.PublicComplaintId" style="color: var(--text-primary); text-decoration: none;">
+                            @next.Title
+                        </a>
+                    </h3>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                        Reference ID: <strong style="font-family: monospace; color: var(--brand-primary);">@next.PublicComplaintId</strong> &bull;
+                        Category: @next.CategoryName &bull;
+                        Locality: @next.ApproximateArea
+                    </div>
+                </div>
+                <div style="text-align: right;">
+                    <span class="badge @(next.OfficialPriority == PriorityLevel.Critical ? "badge-critical" : "badge-assigned")" style="font-size: 0.85rem; padding: 0.35rem 0.75rem;">
+                        Priority: @next.OfficialPriority
+                    </span>
+                    <div style="margin-top: 0.5rem;">
+                        <a asp-action="Details" asp-route-id="@next.PublicComplaintId" class="btn btn-primary" style="padding: 0.4rem 1rem; font-size: 0.85rem;">
+                            Take Task &rarr;
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
     <!-- Summary Metrics Grid -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
         <div class="card" style="padding: 1rem 1.25rem;">
-            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Total Active</div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Total Active</div>
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--text-primary); margin-top: 0.25rem;">@Model.TotalCount</div>
         </div>
         <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-assigned-text);">
-            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Verified (Pending Ack)</div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Verified (Ack Needed)</div>
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-assigned-text); margin-top: 0.25rem;">@Model.VerifiedAssignedCount</div>
         </div>
         <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-transferred-text);">
-            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Transferred In (Ack Needed)</div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Transferred (Ack Needed)</div>
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-transferred-text); margin-top: 0.25rem;">@Model.TransferredCount</div>
         </div>
         <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-critical-text);">
-            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Reopened (Ack Needed)</div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Reopened (Ack Needed)</div>
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-critical-text); margin-top: 0.25rem;">@Model.ReopenedCount</div>
         </div>
         <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--status-verification-text);">
-            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">In Progress</div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">In Progress</div>
             <div style="font-size: 1.75rem; font-weight: 700; color: var(--status-verification-text); margin-top: 0.25rem;">@Model.InProgressCount</div>
+        </div>
+        <div class="card" style="padding: 1rem 1.25rem; border-left: 3px solid var(--bad);">
+            <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">SLA Overdue</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--bad); margin-top: 0.25rem;">@Model.OverdueCount</div>
         </div>
     </div>
 
-    <!-- Filter Buttons -->
+    <!-- Filter & Search Toolbar (DSA Component C: Search & Sorting) -->
+    <div class="card" style="margin-bottom: 1.25rem; padding: 1rem 1.25rem;">
+        <form asp-action="Queue" method="get" style="display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
+            <input type="hidden" name="filter" value="@Model.CurrentFilter" />
+            <div style="flex: 1; min-width: 220px;">
+                <label class="form-label" for="q">Keyword Search (ID, Title, Area, Category)</label>
+                <input id="q" type="text" name="q" value="@Model.SearchQuery" class="form-control" placeholder="Search filtered records..." />
+            </div>
+            <div style="width: 175px;">
+                <label class="form-label" for="priority">Priority Filter</label>
+                <select id="priority" name="priority" class="form-select">
+                    <option value="">All Priorities</option>
+                    <option value="Critical" selected="@(Model.PriorityFilter == "Critical")">Critical</option>
+                    <option value="High" selected="@(Model.PriorityFilter == "High")">High</option>
+                    <option value="Normal" selected="@(Model.PriorityFilter == "Normal")">Normal</option>
+                    <option value="Low" selected="@(Model.PriorityFilter == "Low")">Low</option>
+                </select>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+                <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.2rem;">Search</button>
+                <a asp-action="Queue" asp-route-filter="@Model.CurrentFilter" class="btn btn-secondary" style="padding: 0.65rem 1rem;">Clear</a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Filter Pills -->
     <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;">
-        <a asp-action="Queue" asp-route-filter=""
-           class="btn @(string.IsNullOrEmpty(Model.CurrentFilter) ? "btn-primary" : "btn-secondary")"
+        <a asp-action="Queue" asp-route-filter="" asp-route-q="@Model.SearchQuery" asp-route-priority="@Model.PriorityFilter"
+           class="btn @(string.IsNullOrEmpty(Model.CurrentFilter) ? "btn-primary" : "btn-secondary")" 
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
             All Active (@Model.TotalCount)
         </a>
-        <a asp-action="Queue" asp-route-filter="verified"
-           class="btn @(Model.CurrentFilter == "verified" ? "btn-primary" : "btn-secondary")"
+        <a asp-action="Queue" asp-route-filter="verified" asp-route-q="@Model.SearchQuery" asp-route-priority="@Model.PriorityFilter"
+           class="btn @(Model.CurrentFilter == "verified" ? "btn-primary" : "btn-secondary")" 
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
             Verified &amp; Assigned (@Model.VerifiedAssignedCount)
         </a>
-        <a asp-action="Queue" asp-route-filter="transferred"
-           class="btn @(Model.CurrentFilter == "transferred" ? "btn-primary" : "btn-secondary")"
+        <a asp-action="Queue" asp-route-filter="transferred" asp-route-q="@Model.SearchQuery" asp-route-priority="@Model.PriorityFilter"
+           class="btn @(Model.CurrentFilter == "transferred" ? "btn-primary" : "btn-secondary")" 
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
             Transferred In (@Model.TransferredCount)
         </a>
-        <a asp-action="Queue" asp-route-filter="reopened"
-           class="btn @(Model.CurrentFilter == "reopened" ? "btn-primary" : "btn-secondary")"
+        <a asp-action="Queue" asp-route-filter="reopened" asp-route-q="@Model.SearchQuery" asp-route-priority="@Model.PriorityFilter"
+           class="btn @(Model.CurrentFilter == "reopened" ? "btn-primary" : "btn-secondary")" 
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
             Reopened (@Model.ReopenedCount)
         </a>
-        <a asp-action="Queue" asp-route-filter="progress"
-           class="btn @(Model.CurrentFilter == "progress" ? "btn-primary" : "btn-secondary")"
+        <a asp-action="Queue" asp-route-filter="progress" asp-route-q="@Model.SearchQuery" asp-route-priority="@Model.PriorityFilter"
+           class="btn @(Model.CurrentFilter == "progress" ? "btn-primary" : "btn-secondary")" 
            style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
             In Progress (@Model.InProgressCount)
         </a>
+        <a asp-action="Queue" asp-route-filter="overdue" asp-route-q="@Model.SearchQuery" asp-route-priority="@Model.PriorityFilter"
+           class="btn @(Model.CurrentFilter == "overdue" ? "btn-danger" : "btn-secondary")" 
+           style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">
+            ⚠ SLA Overdue (@Model.OverdueCount)
+        </a>
     </div>
 
-    <!-- Complaints Data Table -->
+    <!-- Complaints Data Table (Heap Ordered) -->
     @if (!Model.Complaints.Any())
     {
         <div class="card" style="text-align: center; padding: 3.5rem 1.5rem;">
@@ -86,23 +154,23 @@
                     <tr>
                         <th>Reference ID</th>
                         <th>Title &amp; Category</th>
-                        <th>Area / Locality</th>
                         <th>Priority</th>
-                        <th>Status</th>
-                        <th>Submitted</th>
+                        <th>Status &amp; SLA</th>
+                        <th>SLA Deadlines</th>
                         <th style="text-align: right;">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var c in Model.Complaints)
                     {
+                        bool isOverdue = Model.OverdueComplaintIds.Contains(c.Id);
                         <tr>
                             <td style="font-family: monospace; font-weight: 600; color: var(--brand-primary);">
                                 @c.PublicComplaintId
                             </td>
                             <td>
                                 <div style="font-weight: 600; color: var(--text-primary);">@c.Title</div>
-                                <div style="font-size: 0.8rem; color: var(--text-muted);">@c.CategoryName</div>
+                                <div style="font-size: 0.8rem; color: var(--text-muted);">@c.CategoryName &bull; @c.ApproximateArea</div>
                                 @if (c.Status == ComplaintStatus.Transferred && !string.IsNullOrEmpty(c.PreviousDepartmentName))
                                 {
                                     <div style="font-size: 0.75rem; color: var(--status-transferred-text); margin-top: 0.15rem;">
@@ -112,12 +180,9 @@
                                 @if (c.Status == ComplaintStatus.Reopened)
                                 {
                                     <div style="font-size: 0.75rem; color: var(--status-critical-text); margin-top: 0.15rem;">
-                                        Reopened by Supervisor (Reopen #@c.ReopenCount) &bull; Fresh resolution evidence required
+                                        Reopened (Cycle #@c.ReopenCount) &bull; Fresh resolution evidence required
                                     </div>
                                 }
-                            </td>
-                            <td style="color: var(--text-secondary); font-size: 0.85rem;">
-                                @c.ApproximateArea
                             </td>
                             <td>
                                 @if (c.OfficialPriority == PriorityLevel.Critical)
@@ -126,7 +191,7 @@
                                 }
                                 else if (c.OfficialPriority == PriorityLevel.High)
                                 {
-                                    <span class="badge badge-critical" style="background-color: rgba(244, 63, 94, 0.1); color: #fb7185;">High</span>
+                                    <span class="badge badge-critical" style="background-color: rgba(244, 63, 94, 0.1); color: var(--bad);">High</span>
                                 }
                                 else if (c.OfficialPriority == PriorityLevel.Normal)
                                 {
@@ -156,9 +221,22 @@
                                         <span class="badge badge-submitted">@c.Status</span>
                                         break;
                                 }
+                                @if (isOverdue)
+                                {
+                                    <div style="margin-top: 0.25rem;">
+                                        <span class="badge badge-critical">⚠ SLA Overdue</span>
+                                    </div>
+                                }
                             </td>
-                            <td style="color: var(--text-muted); font-size: 0.8rem;">
-                                @c.CreatedAtUtc.ToLocalTime().ToString("MMM dd, yyyy HH:mm")
+                            <td style="color: var(--text-muted); font-size: 0.78rem;">
+                                @if (c.AckDeadlineUtc.HasValue && c.Status != ComplaintStatus.InProgress)
+                                {
+                                    <div>Ack Due: @c.AckDeadlineUtc.Value.ToLocalTime().ToString("MMM dd HH:mm")</div>
+                                }
+                                @if (c.ResolutionSlaDeadlineUtc.HasValue)
+                                {
+                                    <div>Res Due: @c.ResolutionSlaDeadlineUtc.Value.ToLocalTime().ToString("MMM dd HH:mm")</div>
+                                }
                             </td>
                             <td style="text-align: right;">
                                 <a asp-action="Details" asp-route-id="@c.PublicComplaintId" class="btn btn-primary" style="padding: 0.35rem 0.85rem; font-size: 0.85rem;">

@@ -4,6 +4,28 @@ using GlassDesk.Web.Domain.Enums;
 
 namespace GlassDesk.Web.Domain.Entities;
 
+public class SlaPeriodRecord
+{
+    public string PeriodId { get; set; } = string.Empty;
+    public int CycleNumber { get; set; }
+    public string PeriodType { get; set; } = string.Empty; // "Acknowledgment" or "Resolution"
+    public string TriggerAction { get; set; } = string.Empty;
+
+    public string? DepartmentId { get; set; }
+    public string? DepartmentName { get; set; }
+    public PriorityLevel Priority { get; set; }
+    public int TargetHours { get; set; }
+    public int PolicyVersion { get; set; }
+
+    public DateTime StartedAtUtc { get; set; }
+    public DateTime DeadlineUtc { get; set; }
+    public DateTime? CompletedAtUtc { get; set; }
+
+    public string? Outcome { get; set; } // "Met", "Breached", "TransferredOnTime", "TransferredOverdue"
+    public bool? MetSla { get; set; }
+    public DateTime? OverdueFlaggedAtUtc { get; set; }
+}
+
 public class Complaint
 {
     [BsonId]
@@ -34,12 +56,26 @@ public class Complaint
     // Department routing
     public string? AssignedDepartmentId { get; set; }
     public string? AssignedDepartmentName { get; set; }
+    public DateTime? AssignedAtUtc { get; set; }
 
     // Transfer tracking (Module 2)
     public int TransferCount { get; set; } = 0;
     public string? PreviousDepartmentId { get; set; }
     public string? PreviousDepartmentName { get; set; }
     public DateTime? TransferredAtUtc { get; set; }
+
+    // SLA tracking (Phase 3 Module 1 — kept separate from 7-day citizen ReviewDeadlineUtc)
+    public DateTime? AckSlaStartedAtUtc { get; set; }
+    public DateTime? AckDeadlineUtc { get; set; }
+    public bool? AckSlaMet { get; set; }
+
+    public DateTime? ResolutionSlaStartedAtUtc { get; set; }
+    public DateTime? ResolutionSlaDeadlineUtc { get; set; }
+    public DateTime? ResolutionSlaStoppedAtUtc { get; set; }
+    public bool? ResolutionSlaMet { get; set; }
+
+    public int? SlaPolicyVersion { get; set; }
+    public List<SlaPeriodRecord> SlaPeriods { get; set; } = new();
 
     // Resolution & 7-Day Citizen Review (Module 4)
     public string? ResolutionSummary { get; set; }
