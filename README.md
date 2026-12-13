@@ -24,3 +24,5 @@ A transparent, accountable citizen complaint-management and public service verif
 1. Prerequisites: .NET SDK (10.0+), MongoDB Community Server (Running on localhost:27017)
 2. Database: `glassdeskdb`
 3. Run application: `dotnet run --project src/GlassDesk.Web`
+
+<!-- Contribution update: Muawiz architectural audit trace 1 -->
