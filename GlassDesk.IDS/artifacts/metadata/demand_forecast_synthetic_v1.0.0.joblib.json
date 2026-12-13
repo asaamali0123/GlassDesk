@@ -6,9 +6,9 @@
     "model_name": "demand_forecaster",
     "model_version": "1.0.0",
     "feature_schema_version": "1.0.0",
-    "training_timestamp_utc": "2026-12-13T17:01:04.859842Z",
-    "training_sample_count": 14237,
-    "checksum_sha256": "e00dd9f01a952744306575089fd84acbfcc04cbfce710ee559dbb53874a17eef"
+    "training_timestamp_utc": "2026-12-13T21:18:43.201625Z",
+    "training_sample_count": 14238,
+    "checksum_sha256": "44163c362b8657d2157950483000479be56ed315625df8aaca3dbd031599a303"
   },
   "algorithm_name": "HistGradientBoostingRegressor(loss='poisson')",
   "hyperparameters": {
@@ -29,12 +29,12 @@
   "target_name": "complaint_count",
   "metrics": {
     "metric_name": "mae",
-    "primary_metric_value": 0.2682,
-    "baseline_metric_value": 0.2482,
+    "primary_metric_value": 0.2673,
+    "baseline_metric_value": 0.242,
     "is_better_than_baseline": false,
     "additional_metrics": {
-      "rmse": 0.5267,
-      "wape": 1.2125
+      "rmse": 0.5122,
+      "wape": 1.2122
     },
     "evaluation_sample_count": 3052
   },
