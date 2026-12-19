@@ -122,12 +122,25 @@ public static class ComplaintSearchEngine
 
         if (!string.IsNullOrWhiteSpace(statusFilter))
         {
-            result = result.Where(c => string.Equals(c.Status.ToString(), statusFilter, StringComparison.OrdinalIgnoreCase));
+            var normalizedStatus = statusFilter.Trim().ToLowerInvariant() switch
+            {
+                "verified" => "VerifiedAssigned",
+                "progress" => "InProgress",
+                "inprogress" => "InProgress",
+                "in_progress" => "InProgress",
+                "transferred" => "Transferred",
+                "reopened" => "Reopened",
+                _ => statusFilter.Trim()
+            };
+
+            result = result.Where(c =>
+                string.Equals(c.Status.ToString(), normalizedStatus, StringComparison.OrdinalIgnoreCase));
         }
 
         if (!string.IsNullOrWhiteSpace(priorityFilter))
         {
-            result = result.Where(c => string.Equals(c.OfficialPriority?.ToString(), priorityFilter, StringComparison.OrdinalIgnoreCase));
+            result = result.Where(c =>
+                string.Equals(c.OfficialPriority?.ToString(), priorityFilter, StringComparison.OrdinalIgnoreCase));
         }
 
         if (!string.IsNullOrWhiteSpace(query))
