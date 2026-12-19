@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
+using GlassDesk.Web.Services.Dsa;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace GlassDesk.Web.Models.ViewModels;
@@ -18,6 +19,19 @@ public class SupervisorTransferReviewViewModel
     public List<TransferRoutePatternRow> RoutingPatterns { get; set; } = new();
     public List<DepartmentTransferSummaryRow> DepartmentFlows { get; set; } = new();
     public List<TransferAuditLogRow> RecentTransfers { get; set; } = new();
+
+    // DSA Component E: Directed Transfer Graph + DFS Cycle Detection + BFS Reachability
+    public TransferGraphInsightsViewModel TransferGraph { get; set; } = new();
+}
+
+public class TransferGraphInsightsViewModel
+{
+    public int VertexCount { get; set; }
+    public int DirectedEdgeCount { get; set; }
+    public List<RoutingCycleResult> DetectedCycles { get; set; } = new();
+    public List<PingPongComplaintResult> PingPongComplaints { get; set; } = new();
+    public string BfsSourceDepartmentName { get; set; } = string.Empty;
+    public List<BfsReachabilityRow> BfsReachableDepartments { get; set; } = new();
 }
 
 public class TransferRoutePatternRow

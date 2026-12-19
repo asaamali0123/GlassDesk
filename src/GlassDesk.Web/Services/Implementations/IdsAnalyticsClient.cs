@@ -34,7 +34,6 @@ public class IdsAnalyticsClient : IIdsAnalyticsClient
         var apiKey = settings.ApiKey?.Trim();
         var baseUrl = settings.BaseUrl?.Trim();
 
-        // 1. Fail closed if Python service settings are unconfigured
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
             _logger.LogError("IdsAnalyticsClient rejected: IdsAnalyticsClientSettings:BaseUrl is not configured.");
@@ -49,7 +48,6 @@ public class IdsAnalyticsClient : IIdsAnalyticsClient
                 "Service Unavailable: Analytics service authorization key is not configured.");
         }
 
-        // 2. Build query URL safely
         var queryParams = new List<string>
         {
             $"dataset={Uri.EscapeDataString(request.Dataset)}"
@@ -110,7 +108,6 @@ public class IdsAnalyticsClient : IIdsAnalyticsClient
                 return WorkflowResult<IdsAnalyticsReportDto>.Ok(report);
             }
 
-            // Explicit status code handling
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
                 _logger.LogWarning("IdsAnalyticsClient received HTTP 401 Unauthorized from Python IDS service.");
@@ -159,6 +156,66 @@ public class IdsAnalyticsClient : IIdsAnalyticsClient
             _logger.LogError(ex, "IdsAnalyticsClient network error communicating with Python IDS service.");
             return WorkflowResult<IdsAnalyticsReportDto>.Fail(
                 $"Analytics service network error: {ex.Message}");
+        }
+    }
+
+    public async Task<WorkflowResult<IdsSyncResultDto>> SyncRealDatasetAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var settings = _options.Value;
+        var apiKey = settings.ApiKey?.Trim();
+        var baseUrl = settings.BaseUrl?.Trim();
+
+        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(apiKey))
+        {
+            return WorkflowResult<IdsSyncResultDto>.Fail(
+                "Service Unavailable: Analytics service is not configured.");
+        }
+
+        var requestUri = new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), "api/v1/analytics/sync");
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, requestUri);
+        httpRequest.Headers.Add(InboundApiKeyHeader, apiKey);
+        httpRequest.Headers.Add("Accept", "application/json");
+
+        try
+        {
+            using var response = await _httpClient.SendAsync(httpRequest, cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                var result = await JsonSerializer.DeserializeAsync<IdsSyncResultDto>(
+                    contentStream,
+                    cancellationToken: cancellationToken);
+
+                if (result == null)
+                {
+                    return WorkflowResult<IdsSyncResultDto>.Fail("Analytics sync returned an empty response.");
+                }
+
+                return WorkflowResult<IdsSyncResultDto>.Ok(result);
+            }
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                return WorkflowResult<IdsSyncResultDto>.Fail("Unauthorized: Analytics service rejected X-Ids-Api-Key.");
+            }
+
+            if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
+            {
+                return WorkflowResult<IdsSyncResultDto>.Fail("Service Unavailable: Python analytics sync endpoint unavailable.");
+            }
+
+            return WorkflowResult<IdsSyncResultDto>.Fail(
+                $"Analytics sync failed with HTTP {(int)response.StatusCode}.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "IdsAnalyticsClient sync failed connecting to Python IDS service.");
+            return WorkflowResult<IdsSyncResultDto>.Fail("Service Unavailable: Could not sync live analytics data.");
         }
     }
 }

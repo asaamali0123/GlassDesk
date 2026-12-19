@@ -8,6 +8,7 @@ using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.Extensions.Caching.Memory;
 using MongoDB.Driver;
 
 namespace GlassDesk.Web.Controllers;
@@ -15,6 +16,8 @@ namespace GlassDesk.Web.Controllers;
 [Authorize(Roles = "Administrator,Supervisor,DepartmentOfficer")]
 public class PredictionsController : Controller
 {
+    private const string RealSyncFingerprintCacheKey = "ids_real_sync_fingerprint";
+
     private static readonly ComplaintStatus[] ActivePreResolutionStatuses =
     {
         ComplaintStatus.VerifiedAssigned,
@@ -26,15 +29,21 @@ public class PredictionsController : Controller
     private readonly IPredictiveAnalyticsService _predictiveService;
     private readonly GlassDeskDbContext _context;
     private readonly ILogger<PredictionsController> _logger;
+    private readonly IIdsAnalyticsClient? _idsAnalyticsClient;
+    private readonly IMemoryCache? _memoryCache;
 
     public PredictionsController(
         IPredictiveAnalyticsService predictiveService,
         GlassDeskDbContext context,
-        ILogger<PredictionsController> logger)
+        ILogger<PredictionsController> logger,
+        IIdsAnalyticsClient? idsAnalyticsClient = null,
+        IMemoryCache? memoryCache = null)
     {
         _predictiveService = predictiveService;
         _context = context;
         _logger = logger;
+        _idsAnalyticsClient = idsAnalyticsClient;
+        _memoryCache = memoryCache;
     }
 
     [HttpGet]
@@ -63,6 +72,11 @@ public class PredictionsController : Controller
         var effectiveDataset = (isAdmin && string.Equals(dataset?.Trim(), "synthetic", StringComparison.OrdinalIgnoreCase))
             ? "synthetic"
             : "real";
+
+        if (effectiveDataset == "real")
+        {
+            await EnsureRealDataSyncedAsync(cancellationToken);
+        }
 
         var clampedDays = Math.Clamp(horizonDays, 1, 90);
         var clampedPeriods = Math.Clamp(horizonPeriods, 1, 6);
@@ -164,6 +178,8 @@ public class PredictionsController : Controller
             effectiveDeptId = departmentId.Trim();
         }
 
+        await EnsureRealDataSyncedAsync(cancellationToken);
+
         var clampedDays = Math.Clamp(horizonDays, 1, 90);
         var clampedPeriods = Math.Clamp(horizonPeriods, 1, 6);
 
@@ -218,6 +234,57 @@ public class PredictionsController : Controller
         };
 
         return View(viewModel);
+    }
+
+    private async Task EnsureRealDataSyncedAsync(CancellationToken cancellationToken)
+    {
+        if (_idsAnalyticsClient == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var count = await _context.Complaints.CountDocumentsAsync(_ => true, cancellationToken: cancellationToken);
+            var latestUpdated = await _context.Complaints
+                .Find(_ => true)
+                .SortByDescending(c => c.UpdatedAtUtc)
+                .Project(c => c.UpdatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
+            var latestCreated = await _context.Complaints
+                .Find(_ => true)
+                .SortByDescending(c => c.CreatedAtUtc)
+                .Project(c => c.CreatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var feedbackCount = await _context.ComplaintFeedbacks.CountDocumentsAsync(_ => true, cancellationToken: cancellationToken);
+            var fingerprint = $"{count}:{feedbackCount}:{latestUpdated?.Ticks ?? 0}:{latestCreated.Ticks}";
+
+            if (_memoryCache != null &&
+                _memoryCache.TryGetValue(RealSyncFingerprintCacheKey, out string? cachedFingerprint) &&
+                string.Equals(cachedFingerprint, fingerprint, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var syncResult = await _idsAnalyticsClient.SyncRealDatasetAsync(cancellationToken);
+            if (syncResult.Success)
+            {
+                _memoryCache?.Set(RealSyncFingerprintCacheKey, fingerprint, TimeSpan.FromHours(6));
+            }
+            else
+            {
+                _logger.LogWarning("Auto-sync real data from PredictionsController failed: {Error}", syncResult.ErrorMessage);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not verify/sync real predictive snapshot fingerprint.");
+        }
     }
 
     private async Task<ReferenceContextData> LoadReferenceContextAsync(

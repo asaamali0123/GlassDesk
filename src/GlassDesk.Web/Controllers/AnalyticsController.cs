@@ -9,6 +9,7 @@ using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.Extensions.Caching.Memory;
 using MongoDB.Driver;
 
 namespace GlassDesk.Web.Controllers;
@@ -16,18 +17,26 @@ namespace GlassDesk.Web.Controllers;
 [Authorize(Roles = "Administrator,Supervisor,DepartmentOfficer")]
 public class AnalyticsController : Controller
 {
+    private const string RealSyncFingerprintCacheKey = "ids_real_sync_fingerprint";
+
     private readonly IAnalyticsOrchestrationService _orchestrationService;
     private readonly GlassDeskDbContext _context;
     private readonly ILogger<AnalyticsController> _logger;
+    private readonly IIdsAnalyticsClient? _idsAnalyticsClient;
+    private readonly IMemoryCache? _memoryCache;
 
     public AnalyticsController(
         IAnalyticsOrchestrationService orchestrationService,
         GlassDeskDbContext context,
-        ILogger<AnalyticsController> logger)
+        ILogger<AnalyticsController> logger,
+        IIdsAnalyticsClient? idsAnalyticsClient = null,
+        IMemoryCache? memoryCache = null)
     {
         _orchestrationService = orchestrationService;
         _context = context;
         _logger = logger;
+        _idsAnalyticsClient = idsAnalyticsClient;
+        _memoryCache = memoryCache;
     }
 
     [HttpGet]
@@ -48,6 +57,11 @@ public class AnalyticsController : Controller
         var effectiveDataset = (isAdmin && string.Equals(dataset, "synthetic", StringComparison.OrdinalIgnoreCase))
             ? "synthetic"
             : "real";
+
+        if (effectiveDataset == "real")
+        {
+            await EnsureRealDataSyncedAsync();
+        }
 
         var query = new IdsAnalyticsQueryRequest(
             Dataset: effectiveDataset,
@@ -91,6 +105,8 @@ public class AnalyticsController : Controller
             return RedirectToAction("Index", "Home");
         }
 
+        await EnsureRealDataSyncedAsync();
+
         var query = new IdsAnalyticsQueryRequest(
             Dataset: "real",
             FromUtc: NormalizeFromUtc(fromDate),
@@ -120,6 +136,35 @@ public class AnalyticsController : Controller
         return View(viewModel);
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SyncNow(
+        string? returnAction,
+        string? dataset,
+        DateTime? fromDate,
+        DateTime? toDate,
+        string? departmentId)
+    {
+        var isDeptOfficer = User.IsInRole(UserRole.DepartmentOfficer.ToString());
+        var syncResult = await EnsureRealDataSyncedAsync(force: true);
+
+        if (syncResult.Success && syncResult.Value != null)
+        {
+            TempData["SuccessMessage"] = $"Live analytics synced ({syncResult.Value.TotalComplaints} real complaints loaded).";
+        }
+        else
+        {
+            TempData["ErrorMessage"] = syncResult.ErrorMessage ?? "Could not sync live analytics data right now.";
+        }
+
+        if (isDeptOfficer || string.Equals(returnAction, nameof(Department), StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToAction(nameof(Department), new { fromDate, toDate });
+        }
+
+        return RedirectToAction(nameof(Index), new { dataset, fromDate, toDate, departmentId });
+    }
+
     [HttpGet]
     public async Task<IActionResult> PrintReport(
         string? dataset,
@@ -141,6 +186,11 @@ public class AnalyticsController : Controller
         var effectiveDataset = (isAdmin && string.Equals(dataset, "synthetic", StringComparison.OrdinalIgnoreCase))
             ? "synthetic"
             : "real";
+
+        if (effectiveDataset == "real")
+        {
+            await EnsureRealDataSyncedAsync();
+        }
 
         var query = new IdsAnalyticsQueryRequest(
             Dataset: effectiveDataset,
@@ -191,6 +241,11 @@ public class AnalyticsController : Controller
         var effectiveDataset = (isAdmin && string.Equals(dataset, "synthetic", StringComparison.OrdinalIgnoreCase))
             ? "synthetic"
             : "real";
+
+        if (effectiveDataset == "real")
+        {
+            await EnsureRealDataSyncedAsync();
+        }
 
         var query = new IdsAnalyticsQueryRequest(
             Dataset: effectiveDataset,
@@ -289,6 +344,62 @@ public class AnalyticsController : Controller
         var fileName = $"glassdesk-ids-analytics-{effectiveDataset}-{stamp}.csv";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         return File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv; charset=utf-8", fileName);
+    }
+
+    private async Task<WorkflowResult<IdsSyncResultDto>> EnsureRealDataSyncedAsync(bool force = false)
+    {
+        if (_idsAnalyticsClient == null)
+        {
+            return WorkflowResult<IdsSyncResultDto>.Fail("Analytics sync client is not configured.");
+        }
+
+        try
+        {
+            var count = await _context.Complaints.CountDocumentsAsync(_ => true);
+            var latestUpdated = await _context.Complaints
+                .Find(_ => true)
+                .SortByDescending(c => c.UpdatedAtUtc)
+                .Project(c => c.UpdatedAtUtc)
+                .FirstOrDefaultAsync();
+            var latestCreated = await _context.Complaints
+                .Find(_ => true)
+                .SortByDescending(c => c.CreatedAtUtc)
+                .Project(c => c.CreatedAtUtc)
+                .FirstOrDefaultAsync();
+
+            var feedbackCount = await _context.ComplaintFeedbacks.CountDocumentsAsync(_ => true);
+            var fingerprint = $"{count}:{feedbackCount}:{latestUpdated?.Ticks ?? 0}:{latestCreated.Ticks}";
+
+            if (!force &&
+                _memoryCache != null &&
+                _memoryCache.TryGetValue(RealSyncFingerprintCacheKey, out string? cachedFingerprint) &&
+                string.Equals(cachedFingerprint, fingerprint, StringComparison.Ordinal))
+            {
+                return WorkflowResult<IdsSyncResultDto>.Ok(new IdsSyncResultDto
+                {
+                    Status = "up_to_date",
+                    TotalComplaints = (int)count,
+                    SyncedAtUtc = DateTime.UtcNow
+                });
+            }
+
+            var syncResult = await _idsAnalyticsClient.SyncRealDatasetAsync();
+            if (syncResult.Success)
+            {
+                _memoryCache?.Set(RealSyncFingerprintCacheKey, fingerprint, TimeSpan.FromHours(6));
+            }
+            else
+            {
+                _logger.LogWarning("Auto-sync real analytics failed: {Error}", syncResult.ErrorMessage);
+            }
+
+            return syncResult;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not verify/sync real analytics snapshot fingerprint.");
+            return WorkflowResult<IdsSyncResultDto>.Fail("Could not sync live analytics data.");
+        }
     }
 
     private static DateTime? NormalizeFromUtc(DateTime? fromDate)
