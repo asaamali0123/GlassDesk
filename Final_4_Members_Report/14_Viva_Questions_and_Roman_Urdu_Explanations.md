@@ -36,7 +36,39 @@
 20. **How does `ComplaintSimilarityEngine` score duplicates?**
     - **English:** `0.30*Category + 0.25*Area + 0.25*TitleJaccard + 0.20*TimeProximity`; $\ge 70\%$ duplicate candidate, $50\text{--}69\%$ recurring, advisory only.
     - **Roman Urdu:** Ye 4 weights se score nikalta hai aur sirf mashwara deta hai, khud reject nahi karta.
-21–30. *(Covers Floyd's `BuildHeap` $O(n)$ proof, space complexity $O(n)$, `Clone()`, `StopWords` in Jaccard, `StringComparer.OrdinalIgnoreCase`, `ComplaintSearchEngine`, `Invalidate()`, worst-case hash collisions, and `Limit(150)` candidate bound).*
+21–30. *(See expanded DSA Viva section E below for full detailed Q&A).*
+
+## E. Deep DSA Viva Bank (Q61–Q85)
+61. **What exact index formulas does `CustomBinaryHeap` use?**
+    - **English:** Zero-based indexing: `parent = (i - 1) / 2`, `left = (2 * i) + 1`, `right = left + 1`.
+    - **Roman Urdu:** Zero-based indexing mein parent `(i-1)/2`, left `2i+1`, aur right `2i+2` hota hai.
+62. **Is `PublicComplaintDictionaryCache` a custom hash table?**
+    - **English:** No, it wraps .NET's built-in `ConcurrentDictionary<string, CacheEntry>` with a custom 10-minute TTL policy.
+    - **Roman Urdu:** Nahi, ye .NET ka built-in `ConcurrentDictionary` use karta hai jiske upar custom 10-minute TTL laga hai.
+63. **Why does `CustomBinarySearch` use `low + (high - low) / 2`?**
+    - **English:** To prevent integer overflow compared to `(low + high) / 2`.
+    - **Roman Urdu:** Integer overflow se bachne ke liye.
+64. **How does `CustomMergeSort` guarantee stability?**
+    - **English:** By using `<= 0` when comparing left and right subarrays (`CustomSortAndSearch.cs:51`), keeping original order on ties.
+    - **Roman Urdu:** Barabar keys par left element pehle liya jata hai (`<= 0`), is liye original order mehfooz rehta hai.
+65. **How many candidates does `ComplaintSimilarityEngine` evaluate at most?**
+    - **English:** At most `150` (`Limit(150)` in MongoDB query, `ComplaintSimilarityEngine.cs:67`).
+    - **Roman Urdu:** Ek waqt mein zyada se zyada 150 candidate complaints check hoti hain.
+66. **What happens if `ComplaintPriorityQueue.Dequeue()` is called on an empty queue?**
+    - **English:** Throws `InvalidOperationException("The priority queue is empty.")`.
+    - **Roman Urdu:** Khali queue se dequeue karne par `InvalidOperationException` throw hoti hai.
+67. **What are the stop words in `ComplaintSimilarityEngine`?**
+    - **English:** Common English and Roman Urdu filler words (`"the"`, `"ka"`, `"ki"`, `"ke"`, `"hai"`, `"problem"`, `"issue"`, `"complaint"`, etc., lines 33–37).
+    - **Roman Urdu:** Common English aur Roman Urdu words jo similarity score kharab na karein.
+68. **What is the worst-case lookup complexity of `ConcurrentDictionary`?**
+    - **English:** $O(n)$ in the theoretical case of hash collisions, though $O(1)$ on average.
+    - **Roman Urdu:** Average $O(1)$ hai, lekin agar saari keys collide karein to worst-case $O(n)$ hota hai.
+69. **How is temporal proximity calculated in `ComplaintSimilarityEngine`?**
+    - **English:** `daysDiff <= 3 ? 1.0 : Math.Max(0.0, 1.0 - ((daysDiff - 3.0) / 27.0))` (line 83).
+    - **Roman Urdu:** 3 din ke andar score `1.0` hai, phir agle 27 dinon mein linearly `0.0` tak ghat-ta hai.
+70. **Does `ComplaintSimilarityEngine` ever use citizen names or emails?**
+    - **English:** No — verified by `ComplaintSimilarityEngine_ZeroPiiVerification_ShouldNeverMatchOrExposePrivateFields`.
+    - **Roman Urdu:** Nahi, sirf category, area, title aur timestamps use hote hain.
 
 ## C. IDS, Descriptive Analytics & Machine Learning (Q31–Q45)
 31. **Why is Python IDS isolated from MongoDB?**
