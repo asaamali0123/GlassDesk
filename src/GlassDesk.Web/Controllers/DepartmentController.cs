@@ -281,6 +281,47 @@ public class DepartmentController : Controller
         return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteEvidence(string complaintId, string evidenceId)
+    {
+        var departmentId = User.FindFirstValue("DepartmentId");
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            TempData["ErrorMessage"] = "Unauthorized: No department assignment found for your staff account.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        var complaint = await FindOwnedComplaintSafelyAsync(complaintId, departmentId);
+        if (complaint == null)
+        {
+            TempData["ErrorMessage"] = "Complaint not found or you are not authorized to manage its evidence.";
+            return RedirectToAction(nameof(Queue));
+        }
+
+        if (_evidenceService == null)
+        {
+            TempData["ErrorMessage"] = "Evidence storage service is currently unavailable.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        if (complaint.Status != ComplaintStatus.InProgress)
+        {
+            TempData["ErrorMessage"] = $"Evidence can only be removed while complaint is 'InProgress'. Current status: '{complaint.Status}'.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        var deleteResult = await _evidenceService.SoftDeleteEvidenceAsync(evidenceId, User);
+        if (!deleteResult.Success)
+        {
+            TempData["ErrorMessage"] = deleteResult.ErrorMessage ?? "Could not remove evidence file.";
+            return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+        }
+
+        TempData["SuccessMessage"] = "Evidence file removed successfully.";
+        return RedirectToAction(nameof(Details), new { id = complaint.PublicComplaintId });
+    }
+
     [HttpGet]
     public async Task<IActionResult> Transfer(string id)
     {
