@@ -2,6 +2,7 @@ using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
 using GlassDesk.Web.Models.ViewModels;
+using GlassDesk.Web.Services.Dsa;
 using GlassDesk.Web.Services.Implementations;
 using GlassDesk.Web.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -42,7 +43,7 @@ public class SupervisorController : Controller
     public async Task<IActionResult> Transfers(string? departmentId = null)
     {
         var transferActions = await _context.ComplaintActions
-            .Find(a => a.ActionType == "Department Transfer")
+            .Find(a => a.ActionType == "Department Transfer" || a.ActionType == "Transfer Rejected & Returned")
             .SortByDescending(a => a.TimestampUtc)
             .ToListAsync();
 
@@ -88,6 +89,16 @@ public class SupervisorController : Controller
         .ThenBy(row => row.DepartmentName)
         .ToList();
 
+        // DSA Component E: Directed Transfer Graph + DFS Cycle Detection + BFS Reachability
+        var graph = DepartmentTransferGraph.BuildFromActions(departments, transferActions);
+        var detectedCycles = graph.DetectRoutingCycles();
+        var pingPongComplaints = graph.GetPingPongComplaints().ToList();
+        var bfsSourceId = !string.IsNullOrWhiteSpace(departmentId)
+            ? departmentId
+            : graph.GetHighestTrafficDepartmentId();
+        var bfsSourceName = departments.FirstOrDefault(d => d.Id == bfsSourceId)?.Name ?? "Selected Department";
+        var bfsReachable = graph.FindReachableDepartmentsBfs(bfsSourceId);
+
         var filteredActions = string.IsNullOrWhiteSpace(departmentId)
             ? transferActions
             : transferActions.Where(a => a.FromDepartmentId == departmentId || a.ToDepartmentId == departmentId).ToList();
@@ -99,7 +110,7 @@ public class SupervisorController : Controller
             FromDepartmentName = string.IsNullOrWhiteSpace(a.FromDepartmentName) ? "Unknown" : a.FromDepartmentName,
             ToDepartmentName = string.IsNullOrWhiteSpace(a.ToDepartmentName) ? "Unknown" : a.ToDepartmentName,
             InitiatingOfficerName = string.IsNullOrWhiteSpace(a.ActorName) ? "Department Officer" : a.ActorName,
-            TransferReason = a.Reason,
+            TransferReason = string.IsNullOrWhiteSpace(a.Reason) ? a.PublicSummary : a.Reason,
             FromStatus = a.FromStatus,
             ToStatus = a.ToStatus,
             TimestampUtc = a.TimestampUtc
@@ -120,7 +131,16 @@ public class SupervisorController : Controller
             MultiTransferComplaintsCount = transferredComplaints.Count(c => c.TransferCount > 1),
             RoutingPatterns = routingPatterns,
             DepartmentFlows = departmentFlows,
-            RecentTransfers = recentTransfers
+            RecentTransfers = recentTransfers,
+            TransferGraph = new TransferGraphInsightsViewModel
+            {
+                VertexCount = graph.VertexCount,
+                DirectedEdgeCount = graph.EdgeCount,
+                DetectedCycles = detectedCycles,
+                PingPongComplaints = pingPongComplaints,
+                BfsSourceDepartmentName = bfsSourceName,
+                BfsReachableDepartments = bfsReachable
+            }
         };
 
         return View(viewModel);

@@ -5,14 +5,13 @@
 }
 
 <div style="margin-bottom: 2rem;">
-    <!-- Header -->
     <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
         <div>
             <span class="role-badge" style="margin-bottom: 0.5rem; display: inline-block;">
                 Supervisory Oversight &bull; Read-Only Audit
             </span>
             <h2>Department Transfer Patterns &amp; Routing Oversight</h2>
-            <p style="margin-bottom: 0;">Monitor inter-department reassignments, identify triage bottlenecks, and review transfer justifications across municipal departments.</p>
+            <p style="margin-bottom: 0;">Monitor inter-department reassignments, identify triage bottlenecks, detect routing cycles via Graph DFS/BFS, and review transfer justifications.</p>
         </div>
     </div>
 
@@ -36,9 +35,99 @@
         </div>
     </div>
 
+    <!-- DSA Component E: Directed Transfer Graph + DFS Cycle Detection + BFS Reachability -->
+    <div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem; border-left: 4px solid var(--brand-primary);">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem;">
+            <div>
+                <span class="role-badge" style="margin-bottom: 0.35rem; display: inline-block;">DSA Directed Graph &bull; DFS &amp; BFS O(V + E)</span>
+                <h3 style="margin-bottom: 0.15rem;">Department Transfer Graph Analysis</h3>
+                <p style="margin-bottom: 0; font-size: 0.84rem;">
+                    Directed adjacency-list graph built from transfer edges (Vertices V = @Model.TransferGraph.VertexCount, Directed Edges E = @Model.TransferGraph.DirectedEdgeCount).
+                </p>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem;">
+            <div style="padding: 0.9rem 1rem; background: var(--bg-surface-elevated); border-radius: 10px; border: 1px solid var(--border-subtle);">
+                <h4 style="font-size: 0.95rem; margin-bottom: 0.45rem;">DFS Routing Cycle Detection (Ping-Pong Loops)</h4>
+                @if (Model.TransferGraph.DetectedCycles.Count == 0 && Model.TransferGraph.PingPongComplaints.Count == 0)
+                {
+                    <div style="color: var(--ok); font-size: 0.86rem; font-weight: 600;">
+                        &#10003; No department routing cycles detected (Directed Acyclic Transfer Graph).
+                    </div>
+                }
+                else
+                {
+                    @if (Model.TransferGraph.DetectedCycles.Count > 0)
+                    {
+                        <div style="font-size: 0.8rem; color: var(--bad); font-weight: 700; margin-bottom: 0.4rem;">
+                            &#9888; @Model.TransferGraph.DetectedCycles.Count Department Cycle(s) Detected:
+                        </div>
+                        <ul style="margin: 0 0 0.65rem 1.15rem; font-size: 0.82rem; color: var(--text-primary);">
+                            @foreach (var cycle in Model.TransferGraph.DetectedCycles)
+                            {
+                                <li>
+                                    @string.Join(" → ", cycle.DepartmentPathNames)
+                                    <span style="color: var(--text-muted);">(min edge weight: @cycle.BottleneckEdgeWeight)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    @if (Model.TransferGraph.PingPongComplaints.Count > 0)
+                    {
+                        <div style="font-size: 0.8rem; color: var(--warn); font-weight: 700; margin-bottom: 0.35rem;">
+                            Ping-Pong Complaints (Revisited Same Department):
+                        </div>
+                        <ul style="margin: 0 0 0 1.15rem; font-size: 0.8rem; color: var(--text-secondary);">
+                            @foreach (var pp in Model.TransferGraph.PingPongComplaints.Take(5))
+                            {
+                                <li>
+                                    <a asp-action="Details" asp-route-id="@pp.PublicComplaintId" style="font-family: monospace; font-weight: 700;">@pp.PublicComplaintId</a>:
+                                    @string.Join(" → ", pp.HopDepartmentNames)
+                                </li>
+                            }
+                        </ul>
+                    }
+                }
+            </div>
+
+            <div style="padding: 0.9rem 1rem; background: var(--bg-surface-elevated); border-radius: 10px; border: 1px solid var(--border-subtle);">
+                <h4 style="font-size: 0.95rem; margin-bottom: 0.45rem;">
+                    BFS Reachability from @Model.TransferGraph.BfsSourceDepartmentName
+                </h4>
+                @if (Model.TransferGraph.BfsReachableDepartments.Count == 0)
+                {
+                    <p style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 0;">
+                        No outbound transfer edges from @Model.TransferGraph.BfsSourceDepartmentName yet.
+                    </p>
+                }
+                else
+                {
+                    <div style="display: grid; gap: 0.4rem;">
+                        @foreach (var hop in Model.TransferGraph.BfsReachableDepartments)
+                        {
+                            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.84rem; padding: 0.3rem 0.55rem; background: var(--bg-surface); border-radius: 6px;">
+                                <span>
+                                    <strong>@hop.DepartmentName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(hop.DepartmentCode))
+                                    {
+                                        <span style="color: var(--text-muted);">(@hop.DepartmentCode)</span>
+                                    }
+                                </span>
+                                <span class="badge @(hop.Hops == 1 ? "badge-assigned" : "badge-transferred")">
+                                    @hop.Hops @(hop.Hops == 1 ? "hop" : "hops")
+                                </span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
     <!-- Pattern Matrices Grid -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
-        <!-- Inter-Department Routing Matrix -->
         <div class="card" style="padding: 1.25rem;">
             <div class="card-header" style="margin-bottom: 0.75rem;">
                 <h3 style="margin-bottom: 0.2rem;">Inter-Department Routing Pairs</h3>
@@ -82,7 +171,6 @@
             }
         </div>
 
-        <!-- Department Flow Summary -->
         <div class="card" style="padding: 1.25rem;">
             <div class="card-header" style="margin-bottom: 0.75rem;">
                 <h3 style="margin-bottom: 0.2rem;">Department Transfer Volume</h3>
@@ -138,7 +226,7 @@
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
             <div>
                 <h3 style="margin-bottom: 0.2rem;">Transfer Audit Log</h3>
-                <p style="margin-bottom: 0; font-size: 0.85rem;">Chronological record of department-to-department transfers and justifications.</p>
+                <p style="margin-bottom: 0; font-size: 0.85rem;">Chronological record of department-to-department transfers and returned misroutes.</p>
             </div>
 
             <form asp-action="Transfers" method="get" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">

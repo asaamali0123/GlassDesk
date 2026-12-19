@@ -17,9 +17,19 @@
             <p style="margin-bottom: 0;">Assigned workload, pending/in-progress cases, acknowledgment and resolution targets, and performance indicators.</p>
         </div>
 
-        @if (r != null && dept != null)
-        {
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <form asp-action="SyncNow" method="post" style="display: inline; margin: 0;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnAction" value="Department" />
+                <input type="hidden" name="fromDate" value="@fromStr" />
+                <input type="hidden" name="toDate" value="@toStr" />
+                <button type="submit" class="btn btn-secondary">
+                    &#8635; Sync Live Data
+                </button>
+            </form>
+
+            @if (r != null && dept != null)
+            {
                 <a asp-action="ExportCsv"
                    asp-route-fromDate="@fromStr"
                    asp-route-toDate="@toStr"
@@ -32,8 +42,8 @@
                    class="btn btn-secondary">
                     Print / PDF Report
                 </a>
-            </div>
-        }
+            }
+        </div>
     </div>
 
     <!-- Filter Toolbar -->
@@ -74,7 +84,6 @@
     }
     else if (r != null && dept == null)
     {
-        <!-- Empty State Fallback (Prevents Blank Screen) -->
         <div class="card" style="text-align: center; padding: 3rem 1.5rem;">
             <h3 style="color: var(--text-primary); margin-bottom: 0.45rem;">No Analytics Recorded for @Model.UserDepartmentName</h3>
             <p style="color: var(--text-muted); max-width: 520px; margin: 0 auto;">
@@ -84,7 +93,6 @@
     }
     else if (r != null && dept != null)
     {
-        <!-- Workload KPI Cards -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
             <div class="card" style="padding: 1rem;">
                 <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Total Assigned Cases</div>
@@ -100,7 +108,6 @@
             </div>
         </div>
 
-        <!-- 7 Indicators Grid (Clean Numbers, Zero Formulas) -->
         <div class="card" style="margin-bottom: 1.5rem; padding: 1.25rem;">
             <div class="card-header" style="margin-bottom: 1rem;">
                 <h3 style="margin-bottom: 0.2rem;">Department Performance Indicators</h3>
@@ -118,7 +125,6 @@
             </div>
         </div>
 
-        <!-- Department Charts -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
             <div class="card" style="padding: 1.25rem;">
                 <h3 style="margin-bottom: 0.35rem; font-size: 1.05rem;">Department Status Distribution</h3>

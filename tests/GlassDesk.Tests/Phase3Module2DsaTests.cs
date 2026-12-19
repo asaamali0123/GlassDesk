@@ -146,7 +146,6 @@ public class Phase3Module2DsaTests
         Assert.Throws<InvalidOperationException>(() => heap.Peek());
         Assert.Throws<InvalidOperationException>(() => heap.ExtractMin());
 
-        // Also verify empty state after single insert + extract
         heap.Insert("OnlyItem", 1);
         Assert.Equal("OnlyItem", heap.ExtractMin());
         Assert.True(heap.IsEmpty);
@@ -189,7 +188,6 @@ public class Phase3Module2DsaTests
             });
         }
 
-        // Build via FromComplaints (uses O(n) BuildHeap)
         var pq = ComplaintPriorityQueue.FromComplaints(complaints);
         Assert.Equal(itemCount, pq.Count);
 
@@ -262,10 +260,10 @@ public class Phase3Module2DsaTests
         var pq = ComplaintPriorityQueue.FromComplaints(new[] { c5, c1, c2, c3, c4 });
         var ordered = pq.ToOrderedList();
 
-        Assert.Equal("GD-20261206-BBBB", ordered[0].PublicComplaintId); // Critical
-        Assert.Equal("GD-20261206-CCCC", ordered[1].PublicComplaintId); // Earlier AckDeadline
-        Assert.Equal("GD-20261206-DDDD", ordered[2].PublicComplaintId); // Earlier CreatedAtUtc
-        Assert.Equal("GD-20261206-AAAA", ordered[3].PublicComplaintId); // PublicComplaintId AAAA < ZZZZ
+        Assert.Equal("GD-20261206-BBBB", ordered[0].PublicComplaintId);
+        Assert.Equal("GD-20261206-CCCC", ordered[1].PublicComplaintId);
+        Assert.Equal("GD-20261206-DDDD", ordered[2].PublicComplaintId);
+        Assert.Equal("GD-20261206-AAAA", ordered[3].PublicComplaintId);
         Assert.Equal("GD-20261206-ZZZZ", ordered[4].PublicComplaintId);
         await Task.CompletedTask;
     }
@@ -436,12 +434,10 @@ public class Phase3Module2DsaTests
         cache.Set(dto);
         Assert.True(cache.TryGet("GD-20261206-TTL1", out _));
 
-        // At 9 minutes 59 seconds -> still valid
         clock.Advance(TimeSpan.FromMinutes(9) + TimeSpan.FromSeconds(59));
         Assert.True(cache.TryGet("GD-20261206-TTL1", out var beforeExpiry));
         Assert.NotNull(beforeExpiry);
 
-        // Advance past 10-minute TTL -> evicted cleanly on TryGet
         clock.Advance(TimeSpan.FromSeconds(2));
         Assert.False(cache.TryGet("GD-20261206-TTL1", out var afterExpiry));
         Assert.Null(afterExpiry);
@@ -493,7 +489,6 @@ public class Phase3Module2DsaTests
 
         await Task.WhenAll(tasks);
 
-        // Cache remains completely usable after heavy parallel operations
         var finalDto = new PublicComplaintLookupDto(
             "GD-20261206-FINL", "Final Check", "Water", "Area", ComplaintStatus.Submitted,
             null, null, DateTime.UtcNow, null, new List<PublicTimelineEntryDto>());
@@ -531,12 +526,10 @@ public class Phase3Module2DsaTests
 
         try
         {
-            // 1. Prime cache via PublicLookupService
             var initialLookup = await lookupService.LookupByPublicIdAsync(publicId);
             Assert.True(initialLookup.Success);
             Assert.True(cache.TryGet(publicId, out _));
 
-            // 2. Internal-only change (IsInternal staff operational evidence upload) must NOT invalidate public cache
             var officerA = CreatePrincipal("off_a", "Officer A", UserRole.DepartmentOfficer, deptA.Id, deptA.Name);
             var internalUpload = await evidenceService.UploadEvidenceAsync(
                 new UploadEvidenceInput(
@@ -548,20 +541,16 @@ public class Phase3Module2DsaTests
                 officerA);
             Assert.True(internalUpload.Success);
 
-            // Cache entry remains intact!
             Assert.True(cache.TryGet(publicId, out var stillCached));
             Assert.Equal(ComplaintStatus.InProgress, stillCached!.Status);
 
-            // 3. Public-visible change (Department Transfer) MUST invalidate cache and refresh on next lookup
             var transferResult = await workflowService.TransferComplaintAsync(
                 new TransferComplaintInput(complaint.Id, deptB.Id, "Routing to destination department."),
                 officerA);
             Assert.True(transferResult.Success);
 
-            // Cache entry invalidated immediately!
             Assert.False(cache.TryGet(publicId, out _));
 
-            // Subsequent lookup refreshes cache with updated status and department, and hides internal filename
             var refreshedLookup = await lookupService.LookupByPublicIdAsync(publicId);
             Assert.True(refreshedLookup.Success);
             Assert.Equal(ComplaintStatus.Transferred, refreshedLookup.Value!.Status);
@@ -612,7 +601,6 @@ public class Phase3Module2DsaTests
             (PriorityLevel.Normal, "Tag-4")
         };
 
-        // Sort ONLY by Priority descending (all Normal items have equal sort keys)
         var sorted = CustomMergeSort.Sort(items, (a, b) => ((int)b.Priority).CompareTo((int)a.Priority));
 
         Assert.Equal("Tag-High", sorted[0].OriginalTag);
@@ -621,6 +609,33 @@ public class Phase3Module2DsaTests
         Assert.Equal("Tag-3", sorted[3].OriginalTag);
         Assert.Equal("Tag-4", sorted[4].OriginalTag);
         Assert.Equal("Tag-Low", sorted[5].OriginalTag);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void ComplaintSearchEngine_ExactPublicIdAndAliases_ShouldUseBinarySearchAndMatchProgress()
+    {
+        var list = new List<Complaint>
+        {
+            new() { PublicComplaintId = "GD-20261201-ZZZZ", Title = "Road Pothole", Status = ComplaintStatus.InProgress, OfficialPriority = PriorityLevel.High },
+            new() { PublicComplaintId = "GD-20261201-AAAA", Title = "Broken Pipe", Status = ComplaintStatus.VerifiedAssigned, OfficialPriority = PriorityLevel.Normal },
+            new() { PublicComplaintId = "GD-20261201-MMMM", Title = "Streetlight", Status = ComplaintStatus.InProgress, OfficialPriority = PriorityLevel.Low }
+        };
+
+        // Exact Public ID lookup triggers CustomMergeSort + CustomBinarySearch
+        var exact = ComplaintSearchEngine.SearchComplaints(list, "gd-20261201-mmmm", null, null);
+        Assert.Single(exact);
+        Assert.Equal("GD-20261201-MMMM", exact[0].PublicComplaintId);
+
+        // Non-existent exact Public ID returns empty
+        var missing = ComplaintSearchEngine.SearchComplaints(list, "GD-20261201-9999", null, null);
+        Assert.Empty(missing);
+
+        // Shorthand UI filter aliases ("progress", "verified") match accurately
+        var inProgress = ComplaintSearchEngine.SearchComplaints(list, null, "progress", null);
+        Assert.Equal(2, inProgress.Count);
+        var verified = ComplaintSearchEngine.SearchComplaints(list, null, "verified", null);
+        Assert.Single(verified);
     }
 
     // =========================================================================
@@ -731,12 +746,9 @@ public class Phase3Module2DsaTests
 
         try
         {
-            // Identical CitizenFullName, CitizenEmail, Description (phone/exact address) must NOT produce a match
-            // (Score is only 20% time proximity < 50% threshold)
             var suggestions = await similarityEngine.FindSimilarComplaintsAsync(target);
             Assert.DoesNotContain(suggestions, s => s.CandidatePublicComplaintId == unrelatedWithIdenticalPii.PublicComplaintId);
 
-            // Also verify DuplicateSuggestionViewModel exposes zero PII properties
             var vmType = typeof(DuplicateSuggestionViewModel);
             Assert.Null(vmType.GetProperty("CitizenFullName"));
             Assert.Null(vmType.GetProperty("CitizenEmail"));
@@ -749,5 +761,75 @@ public class Phase3Module2DsaTests
             await context.Complaints.DeleteManyAsync(c => c.Id == target.Id || c.Id == unrelatedWithIdenticalPii.Id);
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
         }
+    }
+
+    // =========================================================================
+    // 5. DIRECTED TRANSFER GRAPH: DFS CYCLE DETECTION & BFS REACHABILITY TESTS
+    // =========================================================================
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void DepartmentTransferGraph_DfsCycleDetection_ShouldDetectPingPongAndReportCleanDag()
+    {
+        var depts = new List<Department>
+        {
+            new() { Id = "d_ms", Name = "Municipal Services", Code = "MS" },
+            new() { Id = "d_ws", Name = "Water and Sanitation", Code = "WS" },
+            new() { Id = "d_pe", Name = "Public Education", Code = "PE" }
+        };
+
+        // 1. Acyclic DAG: MS -> WS -> PE (0 cycles)
+        var dagActions = new List<ComplaintAction>
+        {
+            new() { PublicComplaintId = "GD-DAG-1", FromDepartmentId = "d_ms", FromDepartmentName = "Municipal Services", ToDepartmentId = "d_ws", ToDepartmentName = "Water and Sanitation", TimestampUtc = DateTime.UtcNow.AddMinutes(-10) },
+            new() { PublicComplaintId = "GD-DAG-1", FromDepartmentId = "d_ws", FromDepartmentName = "Water and Sanitation", ToDepartmentId = "d_pe", ToDepartmentName = "Public Education", TimestampUtc = DateTime.UtcNow.AddMinutes(-5) }
+        };
+
+        var dagGraph = DepartmentTransferGraph.BuildFromActions(depts, dagActions);
+        Assert.Equal(3, dagGraph.VertexCount);
+        Assert.Equal(2, dagGraph.EdgeCount);
+        Assert.Empty(dagGraph.DetectRoutingCycles());
+        Assert.Empty(dagGraph.GetPingPongComplaints());
+
+        // 2. Cyclic Ping-Pong: MS -> PE -> MS
+        var cyclicActions = new List<ComplaintAction>
+        {
+            new() { PublicComplaintId = "GD-LOOP-1", FromDepartmentId = "d_ms", FromDepartmentName = "Municipal Services", ToDepartmentId = "d_pe", ToDepartmentName = "Public Education", TimestampUtc = DateTime.UtcNow.AddMinutes(-10) },
+            new() { PublicComplaintId = "GD-LOOP-1", FromDepartmentId = "d_pe", FromDepartmentName = "Public Education", ToDepartmentId = "d_ms", ToDepartmentName = "Municipal Services", TimestampUtc = DateTime.UtcNow.AddMinutes(-5) }
+        };
+
+        var cyclicGraph = DepartmentTransferGraph.BuildFromActions(depts, cyclicActions);
+        var cycles = cyclicGraph.DetectRoutingCycles();
+        Assert.Single(cycles);
+        Assert.Equal(3, cycles[0].DepartmentPathNames.Count);
+        Assert.Single(cyclicGraph.GetPingPongComplaints());
+        Assert.Equal("GD-LOOP-1", cyclicGraph.GetPingPongComplaints()[0].PublicComplaintId);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void DepartmentTransferGraph_BfsReachability_ShouldComputeShortestHopDistances()
+    {
+        var depts = new List<Department>
+        {
+            new() { Id = "d_ms", Name = "Municipal Services", Code = "MS" },
+            new() { Id = "d_ws", Name = "Water and Sanitation", Code = "WS" },
+            new() { Id = "d_tr", Name = "Transport and Roads", Code = "TR" },
+            new() { Id = "d_ph", Name = "Public Health", Code = "PH" }
+        };
+
+        var actions = new List<ComplaintAction>
+        {
+            new() { PublicComplaintId = "GD-BFS-1", FromDepartmentId = "d_ms", FromDepartmentName = "Municipal Services", ToDepartmentId = "d_ws", ToDepartmentName = "Water and Sanitation", TimestampUtc = DateTime.UtcNow.AddMinutes(-10) },
+            new() { PublicComplaintId = "GD-BFS-2", FromDepartmentId = "d_ws", FromDepartmentName = "Water and Sanitation", ToDepartmentId = "d_tr", ToDepartmentName = "Transport and Roads", TimestampUtc = DateTime.UtcNow.AddMinutes(-5) }
+        };
+
+        var graph = DepartmentTransferGraph.BuildFromActions(depts, actions);
+        var reachable = graph.FindReachableDepartmentsBfs("d_ms");
+
+        Assert.Equal(2, reachable.Count);
+        Assert.Contains(reachable, r => r.DepartmentCode == "WS" && r.Hops == 1);
+        Assert.Contains(reachable, r => r.DepartmentCode == "TR" && r.Hops == 2);
+        Assert.DoesNotContain(reachable, r => r.DepartmentCode == "PH"); // Unreachable
     }
 }
