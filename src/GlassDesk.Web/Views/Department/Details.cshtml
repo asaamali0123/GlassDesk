@@ -99,7 +99,6 @@
     @if (Model.Complaint.Status == ComplaintStatus.Transferred)
     {
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; margin-bottom: 1.25rem;">
-            <!-- Option 1: Acknowledge & Begin Work -->
             <div class="card" style="border-left: 4px solid var(--ok); margin-bottom: 0;">
                 <h3 style="margin-bottom: 0.25rem; color: var(--ok);">Acknowledge Transferred Work</h3>
                 <p style="font-size: 0.85rem; margin-bottom: 0.75rem;">
@@ -117,7 +116,6 @@
                 </form>
             </div>
 
-            <!-- Option 2: Misrouted? Return / Reject Transfer -->
             <div class="card" style="border-left: 4px solid var(--warn); margin-bottom: 0;">
                 <h3 style="margin-bottom: 0.25rem; color: var(--warn);">Misrouted Transfer? Return to Sender</h3>
                 <p style="font-size: 0.85rem; margin-bottom: 0.75rem;">
@@ -127,7 +125,7 @@
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="id" value="@Model.Complaint.Id" />
                     <div class="form-group" style="margin-bottom: 0.75rem;">
-                        <textarea name="rejectionReason" class="form-control" rows="2" required placeholder="Mandatory return reason (e.g. Jurisdiction mismatch: waste dumping belongs to Municipal Services, not Education)..."></textarea>
+                        <textarea name="rejectionReason" class="form-control" rows="2" required minlength="10" placeholder="Mandatory return reason (min 10 characters)..."></textarea>
                     </div>
                     <button type="submit" class="btn btn-secondary" style="width: 100%; border-color: var(--warn); color: var(--warn);">
                         &larr; Return to @(Model.Complaint.PreviousDepartmentName ?? "Sender")
@@ -158,7 +156,7 @@
         </div>
     }
 
-    <!-- In Progress Actions -->
+    <!-- In Progress Actions (Fixed Flat Field Names for Controller Model Binding) -->
     @if (Model.Complaint.Status == ComplaintStatus.InProgress)
     {
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; margin-bottom: 1.25rem;">
@@ -167,16 +165,20 @@
                 <p style="font-size: 0.85rem; margin-bottom: 0.75rem;">Post an official operational milestone to the citizen timeline.</p>
                 <form asp-action="AddProgress" method="post">
                     @Html.AntiForgeryToken()
-                    <input type="hidden" asp-for="ProgressModel.ComplaintId" />
-                    <input type="hidden" asp-for="ProgressModel.PublicComplaintId" />
+                    <input type="hidden" name="ComplaintId" value="@Model.Complaint.Id" />
+                    <input type="hidden" name="PublicComplaintId" value="@Model.Complaint.PublicComplaintId" />
+
+                    <div asp-validation-summary="ModelOnly" class="validation-error" style="margin-bottom: 0.75rem;"></div>
+
                     <div class="form-group">
-                        <label asp-for="ProgressModel.PublicSummary" class="form-label"></label>
-                        <textarea asp-for="ProgressModel.PublicSummary" class="form-control" rows="3" placeholder="Public milestone update..."></textarea>
-                        <span asp-validation-for="ProgressModel.PublicSummary" class="validation-error"></span>
+                        <label for="progressPublicSummary" class="form-label">Public Progress Update</label>
+                        <textarea id="progressPublicSummary" name="PublicSummary" class="form-control" rows="3" required minlength="5" maxlength="1000" placeholder="Public milestone update (min 5 characters)...">@Model.ProgressModel.PublicSummary</textarea>
+                        <span class="validation-error">@Html.ValidationMessage("PublicSummary")</span>
                     </div>
                     <div class="form-group">
-                        <label asp-for="ProgressModel.InternalNotes" class="form-label"></label>
-                        <textarea asp-for="ProgressModel.InternalNotes" class="form-control" rows="2" placeholder="Internal staff notes (optional)..."></textarea>
+                        <label for="progressInternalNotes" class="form-label">Internal Staff Notes (Optional - Staff Only)</label>
+                        <textarea id="progressInternalNotes" name="InternalNotes" class="form-control" rows="2" maxlength="2000" placeholder="Internal staff notes (optional)...">@Model.ProgressModel.InternalNotes</textarea>
+                        <span class="validation-error">@Html.ValidationMessage("InternalNotes")</span>
                     </div>
                     <button type="submit" class="btn btn-primary" style="width: 100%;">
                         Log Progress Update
@@ -187,28 +189,33 @@
             <div class="card" style="margin-bottom: 0;">
                 <h3 style="margin-bottom: 0.25rem;">Submit Proposed Resolution</h3>
                 <p style="font-size: 0.85rem; margin-bottom: 0.75rem;">
-                    Attach resolution evidence below, then summarize the fix to start the citizen's 7-day review window.
+                    Attach <strong>Resolution Proof</strong> evidence below, then summarize the fix to start the citizen's 7-day review window.
                 </p>
                 <form asp-action="SubmitResolution" method="post">
                     @Html.AntiForgeryToken()
-                    <input type="hidden" asp-for="ResolutionModel.ComplaintId" />
-                    <input type="hidden" asp-for="ResolutionModel.PublicComplaintId" />
+                    <input type="hidden" name="ComplaintId" value="@Model.Complaint.Id" />
+                    <input type="hidden" name="PublicComplaintId" value="@Model.Complaint.PublicComplaintId" />
+
                     <div class="form-group">
-                        <label asp-for="ResolutionModel.ResolutionSummary" class="form-label"></label>
-                        <textarea asp-for="ResolutionModel.ResolutionSummary" class="form-control" rows="3" placeholder="Detailed explanation of the completed fix (min 10 characters)..."></textarea>
-                        <span asp-validation-for="ResolutionModel.ResolutionSummary" class="validation-error"></span>
+                        <label for="resolutionSummary" class="form-label">Official Resolution Summary</label>
+                        <textarea id="resolutionSummary" name="ResolutionSummary" class="form-control" rows="3" required minlength="10" maxlength="2000" placeholder="Detailed explanation of the completed fix (min 10 characters)...">@Model.ResolutionModel.ResolutionSummary</textarea>
+                        <span class="validation-error">@Html.ValidationMessage("ResolutionSummary")</span>
                     </div>
                     <div class="form-group">
-                        <label asp-for="ResolutionModel.InternalNotes" class="form-label"></label>
-                        <textarea asp-for="ResolutionModel.InternalNotes" class="form-control" rows="2" placeholder="Internal resolution notes (optional)..."></textarea>
+                        <label for="resolutionInternalNotes" class="form-label">Internal Staff Resolution Notes (Optional - Staff Only)</label>
+                        <textarea id="resolutionInternalNotes" name="InternalNotes" class="form-control" rows="2" maxlength="2000" placeholder="Internal resolution notes (optional)...">@Model.ResolutionModel.InternalNotes</textarea>
+                        <span class="validation-error">@Html.ValidationMessage("InternalNotes")</span>
                     </div>
-                    <button type="submit" class="btn btn-primary" style="width: 100%;" disabled="@(!Model.HasValidResolutionEvidence)">
+                    <button type="submit"
+                            class="btn btn-primary"
+                            style="width: 100%; @(!Model.HasValidResolutionEvidence ? "opacity: 0.5; cursor: not-allowed;" : "")"
+                            disabled="@(!Model.HasValidResolutionEvidence)">
                         &#10003; Submit Resolution for Citizen Review
                     </button>
                     @if (!Model.HasValidResolutionEvidence)
                     {
                         <div style="font-size: 0.78rem; color: var(--warn); margin-top: 0.35rem;">
-                            &#9888; Requires at least one resolution evidence file uploaded below before submitting.
+                            &#9888; Upload at least one file as <strong>Resolution Proof</strong> below to unlock this button.
                         </div>
                     }
                 </form>
@@ -219,7 +226,9 @@
     <!-- Evidence Upload Card -->
     <div class="card" style="margin-bottom: 1.25rem;">
         <h3 style="margin-bottom: 0.4rem;">Protected Complaint Evidence</h3>
-        <p style="font-size: 0.85rem; margin-bottom: 0.75rem;">Upload operational progress photos or official resolution evidence files.</p>
+        <p style="font-size: 0.85rem; margin-bottom: 0.75rem;">
+            Upload operational progress photos or official <strong>Resolution Proof</strong> evidence files (required before submitting resolution).
+        </p>
 
         <form asp-action="UploadEvidence" method="post" enctype="multipart/form-data" style="display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
             @Html.AntiForgeryToken()
@@ -228,11 +237,11 @@
                 <label class="form-label">Select Evidence Files (.jpg, .png, .pdf)</label>
                 <input type="file" name="Files" multiple class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf" required />
             </div>
-            <div style="min-width: 170px;">
+            <div style="min-width: 200px;">
                 <label class="form-label">Evidence Type</label>
                 <select name="EvidenceType" class="form-select">
                     <option value="@((int)EvidenceType.DepartmentOperational)">Department Operational</option>
-                    <option value="@((int)EvidenceType.ResolutionEvidence)">Resolution Proof</option>
+                    <option value="@((int)EvidenceType.ResolutionEvidence)" selected="@(!Model.HasValidResolutionEvidence && Model.Complaint.Status == ComplaintStatus.InProgress)">Resolution Proof</option>
                 </select>
             </div>
             <div>
