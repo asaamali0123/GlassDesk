@@ -1,0 +1,219 @@
+@model GlassDesk.Web.Models.ViewModels.ChatIndexViewModel
+@{
+    ViewData["Title"] = "Case Chat";
+}
+
+<div class="chat-page">
+    <div class="chat-page-head">
+        <div>
+            <span class="role-badge">@Model.RoleLabel</span>
+            <h2>Case Chat</h2>
+            <p>@Model.ScopeHint</p>
+        </div>
+        <div class="chat-page-badge" aria-hidden="true">
+            <span class="chat-page-badge-dot"></span>
+            Protected case messaging
+        </div>
+    </div>
+
+    @if (Model.IsStaff)
+    {
+        <div class="card chat-search-card">
+            <form asp-action="Index" method="get" class="chat-search-form" role="search">
+                <label class="form-label" for="chatSearchQuery">Credential search</label>
+                <div class="chat-search-row">
+                    <input id="chatSearchQuery"
+                           name="q"
+                           value="@Model.Query"
+                           class="form-control"
+                           maxlength="120"
+                           autocomplete="off"
+                           placeholder="Email, full name, complaint reference (GD-...), or citizen ID" />
+                    <button type="submit" class="btn btn-primary">Search Cases</button>
+                    @if (Model.HasSearched)
+                    {
+                        <a asp-action="Index" class="btn btn-secondary">Clear</a>
+                    }
+                </div>
+                <div class="chat-search-hint">
+                    Search finds cases within your authorized scope. Verification Officers see triage cases;
+                    Department Officers see cases assigned to their department.
+                </div>
+            </form>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.SearchError))
+        {
+            <div class="chat-alert chat-alert-error" role="alert">@Model.SearchError</div>
+        }
+        else if (Model.HasSearched)
+        {
+            <div class="card chat-results-card">
+                <div class="chat-section-head">
+                    <div>
+                        <h3>Search Results</h3>
+                        <p>@Model.SearchResults.Count case(s) found for &ldquo;@Model.Query&rdquo;.</p>
+                    </div>
+                </div>
+
+                @if (!Model.SearchResults.Any())
+                {
+                    <div class="chat-empty chat-empty-compact">
+                        <strong>No accessible cases matched.</strong>
+                        <span>Check the spelling or try a complaint reference ID. You can only open chats for cases in your permitted scope.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="chat-case-list">
+                        @foreach (var item in Model.SearchResults)
+                        {
+                            <article class="chat-case-item">
+                                <div class="chat-case-main">
+                                    <div class="chat-case-topline">
+                                        <span class="chat-case-ref">@item.PublicComplaintId</span>
+                                        <span class="badge @item.StatusBadgeClass">@item.StatusLabel</span>
+                                    </div>
+                                    <div class="chat-case-title">@item.Title</div>
+                                    <div class="chat-case-meta">
+                                        <span>Citizen: <strong>@item.CitizenName</strong> (@item.CitizenEmail)</span>
+                                        <span>ID: @item.CitizenId</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.AssignedDepartmentName))
+                                        {
+                                            <span>Dept: @item.AssignedDepartmentName</span>
+                                        }
+                                        <span>@item.CategoryName &middot; @item.ApproximateArea</span>
+                                    </div>
+                                </div>
+                                <div class="chat-case-action">
+                                    @if (item.HasConversation)
+                                    {
+                                        <a asp-action="Conversation" asp-route-id="@item.ConversationId" class="btn btn-primary btn-sm">Open Chat</a>
+                                    }
+                                    else
+                                    {
+                                        <form asp-action="Start" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="complaintId" value="@item.ComplaintId" />
+                                            <button type="submit" class="btn btn-primary btn-sm">Start Chat</button>
+                                        </form>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
+
+    <div class="chat-inbox-grid @(Model.IsStaff ? string.Empty : "chat-inbox-grid-single")">
+        <div class="card chat-conversations-card">
+            <div class="chat-section-head">
+                <div>
+                    <h3>@(Model.IsStaff ? "Active Case Conversations" : "Your Case Conversations")</h3>
+                    <p>@(Model.IsStaff ? "Threads you can access in your current post." : "Continue a conversation with the Verification Desk or your assigned department.")</p>
+                </div>
+                <span class="chat-count-pill">@Model.Conversations.Count</span>
+            </div>
+
+            @if (!Model.Conversations.Any())
+            {
+                <div class="chat-empty">
+                    <strong>No conversations yet.</strong>
+                    <span>
+                        @(Model.IsStaff
+                            ? "Search for a citizen or complaint reference above to start a case conversation."
+                            : "Choose one of your complaints to start a conversation with the case team.")
+                    </span>
+                </div>
+            }
+            else
+            {
+                <div class="chat-conversation-list">
+                    @foreach (var conversation in Model.Conversations)
+                    {
+                        <a asp-action="Conversation"
+                           asp-route-id="@conversation.ConversationId"
+                           class="chat-conversation-item">
+                            <span class="chat-avatar" aria-hidden="true">@conversation.Initials</span>
+                            <span class="chat-conversation-body">
+                                <span class="chat-conversation-top">
+                                    <span class="chat-conversation-ref">@conversation.PublicComplaintId</span>
+                                    <span class="badge @conversation.StatusBadgeClass">@conversation.StatusLabel</span>
+                                    @if (conversation.UnreadCount > 0)
+                                    {
+                                        <span class="chat-unread-pill" title="@conversation.UnreadCount unread message(s)">@conversation.UnreadCount new</span>
+                                    }
+                                </span>
+                                <span class="chat-conversation-subject">@conversation.Subject</span>
+                                <span class="chat-conversation-preview">
+                                    @if (!string.IsNullOrWhiteSpace(conversation.LastMessagePreview))
+                                    {
+                                        @conversation.LastMessagePreview
+                                    }
+                                    else
+                                    {
+                                        <em>No messages yet. Open the thread to begin.</em>
+                                    }
+                                </span>
+                                <span class="chat-conversation-meta">
+                                    <span>@conversation.CounterpartyLine</span>
+                                    <span>Updated @conversation.UpdatedAtUtc.ToString("MMM dd, yyyy HH:mm") UTC</span>
+                                </span>
+                            </span>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (!Model.IsStaff)
+        {
+            <div class="card chat-start-card">
+                <div class="chat-section-head">
+                    <div>
+                        <h3>Start a New Case Chat</h3>
+                        <p>These complaints do not have a conversation yet.</p>
+                    </div>
+                    <span class="chat-count-pill">@Model.StartableCases.Count</span>
+                </div>
+
+                @if (!Model.StartableCases.Any())
+                {
+                    <div class="chat-empty chat-empty-compact">
+                        <strong>Every complaint already has a thread.</strong>
+                        <span>Open an existing conversation from the list, or file a new complaint to start a chat.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="chat-case-list">
+                        @foreach (var item in Model.StartableCases)
+                        {
+                            <article class="chat-case-item chat-case-item-compact">
+                                <div class="chat-case-main">
+                                    <div class="chat-case-topline">
+                                        <span class="chat-case-ref">@item.PublicComplaintId</span>
+                                        <span class="badge @item.StatusBadgeClass">@item.StatusLabel</span>
+                                    </div>
+                                    <div class="chat-case-title">@item.Title</div>
+                                    <div class="chat-case-meta">
+                                        <span>@item.CategoryName &middot; @item.ApproximateArea</span>
+                                    </div>
+                                </div>
+                                <div class="chat-case-action">
+                                    <form asp-action="Start" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="complaintId" value="@item.ComplaintId" />
+                                        <button type="submit" class="btn btn-primary btn-sm">Start Chat</button>
+                                    </form>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>

@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using GlassDesk.Web.Data;
 using GlassDesk.Web.Domain.Entities;
 using GlassDesk.Web.Domain.Enums;
@@ -431,6 +432,8 @@ public class Module2Point5StabilizationTests
             Assert.Equal(5, await prodContext.Departments.CountDocumentsAsync(_ => true));
             Assert.Equal(14, await prodContext.Categories.CountDocumentsAsync(_ => true));
             Assert.Equal(0, await prodContext.Users.CountDocumentsAsync(_ => true));
+            Assert.Equal(0, await prodContext.ChatConversations.CountDocumentsAsync(_ => true));
+            Assert.Equal(0, await prodContext.ChatMessages.CountDocumentsAsync(_ => true));
 
             var complaintIndexNames = (await (await prodContext.Complaints.Indexes.ListAsync()).ToListAsync())
                 .Select(doc => doc["name"].AsString).ToList();
@@ -453,6 +456,20 @@ public class Module2Point5StabilizationTests
 
             await devSeeder.SeedAsync();
             Assert.Equal(6, await prodContext.Users.CountDocumentsAsync(_ => true));
+            Assert.Equal(2, await prodContext.ChatConversations.CountDocumentsAsync(_ => true));
+            Assert.Equal(6, await prodContext.ChatMessages.CountDocumentsAsync(_ => true));
+
+            var demoChatComplaints = await prodContext.Complaints
+                .Find(c => c.Title.StartsWith("Demo case chat:"))
+                .ToListAsync();
+            Assert.Equal(2, demoChatComplaints.Count);
+            Assert.All(demoChatComplaints, complaint =>
+                Assert.Matches(new Regex(@"^GD-\d{8}-[2-9A-HJ-NP-Z]{4}$"), complaint.PublicComplaintId));
+
+            // Demo chat seeding is idempotent and never duplicates existing conversations or messages.
+            await devSeeder.SeedAsync();
+            Assert.Equal(2, await prodContext.ChatConversations.CountDocumentsAsync(_ => true));
+            Assert.Equal(6, await prodContext.ChatMessages.CountDocumentsAsync(_ => true));
         }
         finally
         {

@@ -51,6 +51,8 @@ builder.Services.AddScoped<INotificationService,
                            GlassDesk.Web.Services.Implementations.NotificationService>();
 builder.Services.AddScoped<IEvidenceService,
                            GlassDesk.Web.Services.Implementations.EvidenceService>();
+builder.Services.AddScoped<IChatService,
+                           GlassDesk.Web.Services.Implementations.ChatService>();
 builder.Services.AddScoped<ISlaService,
                            GlassDesk.Web.Services.Implementations.SlaService>();
 builder.Services.AddScoped<IAdminStaffService,

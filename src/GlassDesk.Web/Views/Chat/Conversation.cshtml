@@ -1,0 +1,132 @@
+@model GlassDesk.Web.Models.ViewModels.ChatConversationViewModel
+@{
+    ViewData["Title"] = $"Case Chat · {Model.PublicComplaintId}";
+}
+
+<div class="chat-thread"
+     id="chatThread"
+     data-conversation-id="@Model.ConversationId"
+     data-send-url="@Model.SendUrl"
+     data-messages-url="@Model.MessagesUrl"
+     data-viewer-id="@Model.ViewerUserId"
+     data-viewer-is-staff="@(Model.ViewerIsStaff ? "true" : "false")"
+     data-max-length="@Model.MaxMessageLength"
+     data-max-files="@Model.MaxFilesPerMessage"
+     data-max-file-size="@Model.MaxFileSizeBytes"
+     data-allowed-ext="@Model.AllowedExtensionsLabel">
+
+    <div class="card chat-thread-header">
+        <div class="chat-thread-heading">
+            <a asp-action="Index" class="chat-back-link">&larr; All conversations</a>
+            <div class="chat-thread-title-row">
+                <h2>@Model.Subject</h2>
+                <span class="badge @Model.StatusBadgeClass">@Model.StatusLabel</span>
+            </div>
+            <div class="chat-thread-meta">
+                <span class="chat-case-ref">@Model.PublicComplaintId</span>
+                <span>@Model.CounterpartyLine</span>
+                @if (!string.IsNullOrWhiteSpace(Model.CategoryName))
+                {
+                    <span>@Model.CategoryName &middot; @Model.ApproximateArea</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.AssignedDepartmentName))
+                {
+                    <span>Department: @Model.AssignedDepartmentName</span>
+                }
+            </div>
+        </div>
+        <div class="chat-thread-actions">
+            @if (!string.IsNullOrWhiteSpace(Model.CaseDetailsUrl))
+            {
+                <a href="@Model.CaseDetailsUrl" class="btn btn-secondary btn-sm">View Case Details</a>
+            }
+            <a asp-action="Index" class="btn btn-secondary btn-sm">Inbox</a>
+        </div>
+    </div>
+
+    <div class="card chat-panel">
+        <div class="chat-panel-head">
+            <div>
+                <h3>Conversation</h3>
+                <p>Messages are exchanged with the citizen and the authorized case team. You are signed in as @Model.ViewerRoleLabel.</p>
+            </div>
+            <button type="button" id="chatRefreshBtn" class="btn btn-secondary btn-sm" title="Check for new messages now">Refresh</button>
+        </div>
+
+        <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Case conversation messages" tabindex="0">
+            @if (!Model.Messages.Any())
+            {
+                <div id="chatEmptyState" class="chat-empty">
+                    <strong>No messages yet.</strong>
+                    <span>Start the conversation below. You can also attach evidence files (JPG, PNG, WebP, or PDF).</span>
+                </div>
+            }
+            else
+            {
+                @foreach (var message in Model.Messages)
+                {
+                    <partial name="_ChatMessage" model="message" />
+                }
+            }
+        </div>
+
+        <div class="chat-panel-foot">
+            <span id="chatPollStatus" class="chat-live-status">Live updates every 3 seconds while this tab is visible.</span>
+            <span class="chat-panel-foot-hint">Messages are checked against your current access on every request.</span>
+        </div>
+    </div>
+
+    <div class="card chat-composer-card">
+        <form id="chatComposerForm"
+              asp-action="Send"
+              method="post"
+              enctype="multipart/form-data"
+              class="chat-composer">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="conversationId" value="@Model.ConversationId" />
+
+            <label for="chatBody" class="form-label">Message</label>
+            <textarea id="chatBody"
+                      name="body"
+                      class="form-control chat-textarea"
+                      rows="3"
+                      maxlength="@Model.MaxMessageLength"
+                      placeholder="Write a message to the case team..."></textarea>
+
+            <div class="chat-composer-row">
+                <div class="chat-file-picker">
+                    <input id="chatFiles"
+                           name="files"
+                           type="file"
+                           multiple
+                           class="chat-file-input"
+                           accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" />
+                    <label for="chatFiles" class="btn btn-secondary btn-sm chat-file-button">Attach Evidence</label>
+                    <span id="chatFileSummary" class="chat-file-summary">No files selected</span>
+                </div>
+
+                <div class="chat-composer-actions">
+                    <span id="chatCharCount" class="chat-char-count">0 / @Model.MaxMessageLength</span>
+                    <button type="submit" id="chatSendBtn" class="btn btn-primary">Send Message</button>
+                </div>
+            </div>
+
+            <div class="chat-composer-hint">
+                Up to @Model.MaxFilesPerMessage files per message, @Model.MaxFileSizeMb MB each (@Model.AllowedExtensionsLabel).
+                Evidence is stored outside the public website and downloaded through an authorized endpoint.
+            </div>
+
+            <div id="chatComposerError" class="chat-alert chat-alert-error" role="alert" hidden></div>
+
+            <noscript>
+                <div class="chat-alert chat-alert-info">
+                    JavaScript is disabled. You can still send messages with this form, but live polling and client-side file checks are unavailable.
+                </div>
+            </noscript>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/chat.js" asp-append-version="true"></script>
+}

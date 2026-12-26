@@ -44,6 +44,15 @@ public class GlassDeskDbContext
     public IMongoCollection<SystemAuditLog> SystemAuditLogs =>
         _database.GetCollection<SystemAuditLog>("systemAuditLogs");
 
+    public IMongoCollection<ChatConversation> ChatConversations =>
+        _database.GetCollection<ChatConversation>("chatConversations");
+
+    public IMongoCollection<ChatMessage> ChatMessages =>
+        _database.GetCollection<ChatMessage>("chatMessages");
+
+    public IMongoCollection<ChatAttachment> ChatAttachments =>
+        _database.GetCollection<ChatAttachment>("chatAttachments");
+
     /// <summary>
     /// Creates essential MongoDB indexes if they do not already exist.
     /// </summary>
@@ -194,6 +203,69 @@ public class GlassDeskDbContext
         {
             auditTimeModel,
             auditEventModel
+        });
+
+        // 9. Case chat indexes
+        var conversationIndexBuilder = Builders<ChatConversation>.IndexKeys;
+        var conversationComplaintModel = new CreateIndexModel<ChatConversation>(
+            conversationIndexBuilder.Ascending(c => c.ComplaintId),
+            new CreateIndexOptions { Unique = true, Name = "ux_chat_conversations_complaint" }
+        );
+        var conversationUpdatedModel = new CreateIndexModel<ChatConversation>(
+            conversationIndexBuilder.Descending(c => c.UpdatedAtUtc),
+            new CreateIndexOptions { Name = "ix_chat_conversations_updated" }
+        );
+        var conversationCitizenModel = new CreateIndexModel<ChatConversation>(
+            conversationIndexBuilder.Ascending(c => c.CitizenId).Descending(c => c.UpdatedAtUtc),
+            new CreateIndexOptions { Name = "ix_chat_conversations_citizen_updated" }
+        );
+
+        await ChatConversations.Indexes.CreateManyAsync(new[]
+        {
+            conversationComplaintModel,
+            conversationUpdatedModel,
+            conversationCitizenModel
+        });
+
+        var chatMessageIndexBuilder = Builders<ChatMessage>.IndexKeys;
+        var chatMessageThreadModel = new CreateIndexModel<ChatMessage>(
+            chatMessageIndexBuilder.Ascending(m => m.ConversationId).Ascending(m => m.Id),
+            new CreateIndexOptions { Name = "ix_chat_messages_conversation_id" }
+        );
+        var chatMessageUnreadCitizenModel = new CreateIndexModel<ChatMessage>(
+            chatMessageIndexBuilder.Ascending(m => m.ConversationId)
+                .Ascending(m => m.SenderRole)
+                .Ascending(m => m.ReadByCitizenAtUtc),
+            new CreateIndexOptions { Name = "ix_chat_messages_unread_citizen" }
+        );
+        var chatMessageUnreadStaffModel = new CreateIndexModel<ChatMessage>(
+            chatMessageIndexBuilder.Ascending(m => m.ConversationId)
+                .Ascending(m => m.SenderRole)
+                .Ascending(m => m.ReadByStaffAtUtc),
+            new CreateIndexOptions { Name = "ix_chat_messages_unread_staff" }
+        );
+
+        await ChatMessages.Indexes.CreateManyAsync(new[]
+        {
+            chatMessageThreadModel,
+            chatMessageUnreadCitizenModel,
+            chatMessageUnreadStaffModel
+        });
+
+        var chatAttachmentIndexBuilder = Builders<ChatAttachment>.IndexKeys;
+        var chatAttachmentMessageModel = new CreateIndexModel<ChatAttachment>(
+            chatAttachmentIndexBuilder.Ascending(a => a.MessageId).Ascending(a => a.UploadedAtUtc),
+            new CreateIndexOptions { Name = "ix_chat_attachments_message" }
+        );
+        var chatAttachmentConversationModel = new CreateIndexModel<ChatAttachment>(
+            chatAttachmentIndexBuilder.Ascending(a => a.ConversationId).Descending(a => a.UploadedAtUtc),
+            new CreateIndexOptions { Name = "ix_chat_attachments_conversation" }
+        );
+
+        await ChatAttachments.Indexes.CreateManyAsync(new[]
+        {
+            chatAttachmentMessageModel,
+            chatAttachmentConversationModel
         });
     }
 }

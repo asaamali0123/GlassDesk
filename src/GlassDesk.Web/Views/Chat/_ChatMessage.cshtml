@@ -1,0 +1,40 @@
+@model GlassDesk.Web.Models.ViewModels.ChatMessageViewModel
+@{
+    var bubbleClass = Model.IsOwnMessage ? "chat-msg chat-msg-own" : "chat-msg";
+    var roleClass = Model.SenderRole switch
+    {
+        GlassDesk.Web.Domain.Enums.UserRole.Citizen => "chat-role-citizen",
+        GlassDesk.Web.Domain.Enums.UserRole.VerificationOfficer => "chat-role-verification",
+        GlassDesk.Web.Domain.Enums.UserRole.DepartmentOfficer => "chat-role-department",
+        _ => "chat-role-default"
+    };
+}
+<article class="@bubbleClass" data-message-id="@Model.Id" data-sender-id="@Model.SenderUserId">
+    <div class="chat-msg-meta">
+        <span class="chat-msg-sender">@(Model.IsOwnMessage ? "You" : Model.SenderName)</span>
+        <span class="chat-msg-role @roleClass">@Model.SenderRoleLabel</span>
+        <time datetime="@Model.CreatedAtUtc.ToString("o")">@Model.CreatedAtDisplay</time>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Body))
+    {
+        <div class="chat-msg-body">@Model.Body</div>
+    }
+
+    @if (Model.Attachments.Any())
+    {
+        <div class="chat-attachments">
+            @foreach (var attachment in Model.Attachments)
+            {
+                var isPdf = string.Equals(attachment.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase);
+                <a href="@attachment.DownloadUrl" class="chat-attachment" download>
+                    <span class="chat-attachment-icon @(isPdf ? "chat-attachment-icon-pdf" : string.Empty)">@(isPdf ? "PDF" : "IMG")</span>
+                    <span class="chat-attachment-info">
+                        <span class="chat-attachment-name">@attachment.OriginalFileName</span>
+                        <span class="chat-attachment-size">Evidence file &middot; @attachment.FormattedFileSize</span>
+                    </span>
+                </a>
+            }
+        </div>
+    }
+</article>

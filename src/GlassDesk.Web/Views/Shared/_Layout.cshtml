@@ -63,14 +63,17 @@
                     {
                         <li><a class="nav-link" asp-controller="Citizen" asp-action="Submit">Submit Complaint</a></li>
                         <li><a class="nav-link" asp-controller="Citizen" asp-action="MyComplaints">My Complaints</a></li>
+                        <li><a class="nav-link" asp-controller="Chat" asp-action="Index">Case Chat</a></li>
                     }
                     @if (User.IsInRole("VerificationOfficer"))
                     {
                         <li><a class="nav-link" asp-controller="Verification" asp-action="Queue">Verification Queue</a></li>
+                        <li><a class="nav-link" asp-controller="Chat" asp-action="Index">Case Chat</a></li>
                     }
                     @if (User.IsInRole("DepartmentOfficer"))
                     {
                         <li><a class="nav-link" asp-controller="Department" asp-action="Queue">Department Tasks</a></li>
+                        <li><a class="nav-link" asp-controller="Chat" asp-action="Index">Case Chat</a></li>
                         <li><a class="nav-link" asp-controller="Analytics" asp-action="Department">Analytics</a></li>
                         <li><a class="nav-link" asp-controller="Predictions" asp-action="Department">Predictions</a></li>
                         <li><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports</a></li>

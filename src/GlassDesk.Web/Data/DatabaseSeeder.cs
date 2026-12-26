@@ -185,6 +185,16 @@ public class DatabaseSeeder
             {
                 await BackfillDemoFeedbackAsync();
             }
+
+            // 7. Development-only demo case chat threads so every chat role has sample records.
+            try
+            {
+                await SeedDemoCaseChatAsync(existingDepts, allCategories);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Demo case-chat seed was skipped after an error.");
+            }
         }
 
         _logger.LogInformation("--- Seeding check completed ---");
@@ -558,6 +568,376 @@ public class DatabaseSeeder
         }
 
         _logger.LogInformation("Successfully seeded 500 diverse complaints, {ActionCount} actions, and {FeedbackCount} citizen feedback records.", actions.Count, feedbacks.Count);
+    }
+
+    /// <summary>
+    /// Development-only sample case-chat records. Seeding is skipped if any chat conversation
+    /// already exists, so real user discussions are never overwritten or duplicated.
+    /// </summary>
+    private async Task SeedDemoCaseChatAsync(List<Department> departments, List<Category> categories)
+    {
+        if (await _context.ChatConversations.CountDocumentsAsync(_ => true) > 0)
+        {
+            return;
+        }
+
+        var demoCitizen = await _context.Users
+            .Find(u => u.NormalizedEmail == "CITIZEN@GLASSDESK.LOCAL")
+            .FirstOrDefaultAsync();
+        var demoVerifier = await _context.Users
+            .Find(u => u.NormalizedEmail == "VERIFIER@GLASSDESK.LOCAL")
+            .FirstOrDefaultAsync();
+        var demoWaterOfficer = await _context.Users
+            .Find(u => u.NormalizedEmail == "DEPT.WATER@GLASSDESK.LOCAL")
+            .FirstOrDefaultAsync();
+        var waterDepartment = departments.FirstOrDefault(d => d.Code == "WS");
+
+        if (demoCitizen == null || demoVerifier == null || demoWaterOfficer == null ||
+            waterDepartment == null || categories.Count == 0)
+        {
+            _logger.LogInformation("Demo case-chat seed skipped: required demo accounts, department, or categories are missing.");
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+
+        // Thread 1: Citizen + Verification Officer, active in verification triage.
+        var triageCategory = categories.FirstOrDefault(c => c.Name == "Traffic Signal Malfunction") ?? categories[0];
+        const string triageTitle = "Demo case chat: traffic signal outage at school crossing";
+        var triageComplaint = await _context.Complaints
+            .Find(c => c.CitizenId == demoCitizen.Id && c.Title == triageTitle)
+            .FirstOrDefaultAsync();
+
+        if (triageComplaint == null)
+        {
+            var triageCreatedAt = now.AddHours(-5);
+            var triageReviewStartedAt = now.AddHours(-3.25);
+            triageComplaint = new Complaint
+            {
+                Id = ObjectId.GenerateNewId().ToString(),
+                PublicComplaintId = await GenerateDemoPublicIdAsync(triageCreatedAt),
+                CitizenId = demoCitizen.Id,
+                CitizenFullName = demoCitizen.FullName,
+                CitizenEmail = demoCitizen.Email,
+                Title = triageTitle,
+                Description = "The traffic signal at the school crossing has been dark since yesterday morning. Children and vehicles are crossing without a working signal.",
+                ApproximateArea = "Model Town",
+                CategoryId = triageCategory.Id,
+                CategoryName = triageCategory.Name,
+                CitizenUrgency = UrgencyLevel.High,
+                OfficialPriority = PriorityLevel.High,
+                PriorityReason = "Verification review started for a public-safety signal outage near a school crossing.",
+                Status = ComplaintStatus.UnderVerification,
+                CreatedAtUtc = triageCreatedAt,
+                UpdatedAtUtc = triageReviewStartedAt
+            };
+
+            await _context.Complaints.InsertOneAsync(triageComplaint);
+            await _context.ComplaintActions.InsertManyAsync(new[]
+            {
+                new ComplaintAction
+                {
+                    Id = ObjectId.GenerateNewId().ToString(),
+                    ComplaintId = triageComplaint.Id,
+                    PublicComplaintId = triageComplaint.PublicComplaintId,
+                    ActionType = "Submission",
+                    ActorId = demoCitizen.Id,
+                    ActorName = demoCitizen.FullName,
+                    ActorRole = UserRole.Citizen,
+                    ToStatus = ComplaintStatus.Submitted,
+                    Reason = "Citizen complaint submitted.",
+                    PublicSummary = "Complaint filed regarding a traffic signal outage at a school crossing.",
+                    TimestampUtc = triageCreatedAt
+                },
+                new ComplaintAction
+                {
+                    Id = ObjectId.GenerateNewId().ToString(),
+                    ComplaintId = triageComplaint.Id,
+                    PublicComplaintId = triageComplaint.PublicComplaintId,
+                    ActionType = "Verification Review",
+                    ActorId = demoVerifier.Id,
+                    ActorName = demoVerifier.FullName,
+                    ActorRole = UserRole.VerificationOfficer,
+                    FromStatus = ComplaintStatus.Submitted,
+                    ToStatus = ComplaintStatus.UnderVerification,
+                    Reason = "Complaint opened for verification triage and citizen clarification.",
+                    PublicSummary = "Verification review started.",
+                    TimestampUtc = triageReviewStartedAt
+                }
+            });
+        }
+
+        await EnsureDemoConversationAsync(
+            triageComplaint,
+            createdBy: demoCitizen,
+            createdByRole: UserRole.Citizen,
+            createdAtUtc: now.AddHours(-4),
+            messages: new (User Sender, string Body, DateTime CreatedAtUtc, DateTime? ReadByCitizenAtUtc, DateTime? ReadByStaffAtUtc)[]
+            {
+                (
+                    demoCitizen,
+                    "Hello, the traffic signal at the school crossing has been dark since yesterday. Can someone check it before the morning rush?",
+                    now.AddHours(-3.75),
+                    null,
+                    now.AddHours(-3)
+                ),
+                (
+                    demoVerifier,
+                    "Thank you for reporting this. I am reviewing your case. Could you confirm whether the vehicle lights are also out, or only the pedestrian signal?",
+                    now.AddHours(-3),
+                    null,
+                    null
+                ),
+                (
+                    demoCitizen,
+                    "Yes, the vehicle lights are out too. Only the crossing sign is visible.",
+                    now.AddMinutes(-45),
+                    null,
+                    null
+                )
+            });
+
+        // Thread 2: Citizen + Water & Sanitation Department Officer, assigned and in progress.
+        var waterCategory = categories.FirstOrDefault(c => c.Name == "Broken Water Pipe / Leak") ?? categories[0];
+        const string waterTitle = "Demo case chat: water leak flooding street near market";
+        var waterComplaint = await _context.Complaints
+            .Find(c => c.CitizenId == demoCitizen.Id && c.Title == waterTitle)
+            .FirstOrDefaultAsync();
+
+        if (waterComplaint == null)
+        {
+            var waterCreatedAt = now.AddHours(-48);
+            var waterVerifiedAt = now.AddHours(-44);
+            var waterAcknowledgedAt = now.AddHours(-40);
+            var waterProgressAt = now.AddHours(-38);
+            waterComplaint = new Complaint
+            {
+                Id = ObjectId.GenerateNewId().ToString(),
+                PublicComplaintId = await GenerateDemoPublicIdAsync(waterCreatedAt),
+                CitizenId = demoCitizen.Id,
+                CitizenFullName = demoCitizen.FullName,
+                CitizenEmail = demoCitizen.Email,
+                Title = waterTitle,
+                Description = "A water pipe is leaking continuously near the market entrance and the road is starting to flood.",
+                ApproximateArea = "Johar Town",
+                CategoryId = waterCategory.Id,
+                CategoryName = waterCategory.Name,
+                CitizenUrgency = UrgencyLevel.High,
+                OfficialPriority = PriorityLevel.High,
+                PriorityReason = "Verified as High priority due to continuous water loss and street flooding near a public market.",
+                Status = ComplaintStatus.InProgress,
+                AssignedDepartmentId = waterDepartment.Id,
+                AssignedDepartmentName = waterDepartment.Name,
+                AssignedAtUtc = waterVerifiedAt,
+                AckSlaStartedAtUtc = waterVerifiedAt,
+                AckDeadlineUtc = waterVerifiedAt.AddHours(4),
+                AckSlaMet = true,
+                AcknowledgedAtUtc = waterAcknowledgedAt,
+                ResolutionSlaStartedAtUtc = waterVerifiedAt,
+                ResolutionSlaDeadlineUtc = waterVerifiedAt.AddHours(48),
+                SlaPolicyVersion = 1,
+                CreatedAtUtc = waterCreatedAt,
+                UpdatedAtUtc = waterProgressAt
+            };
+
+            await _context.Complaints.InsertOneAsync(waterComplaint);
+            await _context.ComplaintActions.InsertManyAsync(new[]
+            {
+                new ComplaintAction
+                {
+                    Id = ObjectId.GenerateNewId().ToString(),
+                    ComplaintId = waterComplaint.Id,
+                    PublicComplaintId = waterComplaint.PublicComplaintId,
+                    ActionType = "Submission",
+                    ActorId = demoCitizen.Id,
+                    ActorName = demoCitizen.FullName,
+                    ActorRole = UserRole.Citizen,
+                    ToStatus = ComplaintStatus.Submitted,
+                    Reason = "Citizen complaint submitted.",
+                    PublicSummary = "Complaint filed regarding a water leak flooding a street near the market.",
+                    TimestampUtc = waterCreatedAt
+                },
+                new ComplaintAction
+                {
+                    Id = ObjectId.GenerateNewId().ToString(),
+                    ComplaintId = waterComplaint.Id,
+                    PublicComplaintId = waterComplaint.PublicComplaintId,
+                    ActionType = "Verification & Routing",
+                    ActorId = demoVerifier.Id,
+                    ActorName = demoVerifier.FullName,
+                    ActorRole = UserRole.VerificationOfficer,
+                    FromStatus = ComplaintStatus.Submitted,
+                    ToStatus = ComplaintStatus.VerifiedAssigned,
+                    Reason = waterComplaint.PriorityReason,
+                    PublicSummary = $"Verified and routed to {waterDepartment.Name}.",
+                    TimestampUtc = waterVerifiedAt
+                },
+                new ComplaintAction
+                {
+                    Id = ObjectId.GenerateNewId().ToString(),
+                    ComplaintId = waterComplaint.Id,
+                    PublicComplaintId = waterComplaint.PublicComplaintId,
+                    ActionType = "Department Acknowledgment",
+                    ActorId = demoWaterOfficer.Id,
+                    ActorName = demoWaterOfficer.FullName,
+                    ActorRole = UserRole.DepartmentOfficer,
+                    FromStatus = ComplaintStatus.VerifiedAssigned,
+                    ToStatus = ComplaintStatus.InProgress,
+                    Reason = "Field crew assigned to inspect the main valve and leak.",
+                    PublicSummary = $"Complaint acknowledged by {waterDepartment.Name}.",
+                    TimestampUtc = waterAcknowledgedAt
+                },
+                new ComplaintAction
+                {
+                    Id = ObjectId.GenerateNewId().ToString(),
+                    ComplaintId = waterComplaint.Id,
+                    PublicComplaintId = waterComplaint.PublicComplaintId,
+                    ActionType = "Progress Update",
+                    ActorId = demoWaterOfficer.Id,
+                    ActorName = demoWaterOfficer.FullName,
+                    ActorRole = UserRole.DepartmentOfficer,
+                    FromStatus = ComplaintStatus.InProgress,
+                    ToStatus = ComplaintStatus.InProgress,
+                    Reason = "Leak inspection scheduled and traffic cones requested for the flooded section.",
+                    PublicSummary = "Repair crew scheduled for site inspection.",
+                    TimestampUtc = waterProgressAt
+                }
+            });
+        }
+
+        await EnsureDemoConversationAsync(
+            waterComplaint,
+            createdBy: demoCitizen,
+            createdByRole: UserRole.Citizen,
+            createdAtUtc: now.AddHours(-36),
+            messages: new (User Sender, string Body, DateTime CreatedAtUtc, DateTime? ReadByCitizenAtUtc, DateTime? ReadByStaffAtUtc)[]
+            {
+                (
+                    demoCitizen,
+                    "A water pipe is leaking near the market entrance and the road is starting to flood. Please advise.",
+                    now.AddHours(-35),
+                    null,
+                    now.AddHours(-34)
+                ),
+                (
+                    demoWaterOfficer,
+                    "Thank you. Our field crew has been assigned and will inspect the leak this morning. Please avoid the flooded patch.",
+                    now.AddHours(-33),
+                    now.AddHours(-32),
+                    null
+                ),
+                (
+                    demoCitizen,
+                    "The leak looks bigger near the main valve now. Can the crew bring a traffic cone?",
+                    now.AddHours(-2),
+                    null,
+                    null
+                )
+            });
+
+        _logger.LogInformation("Seeded demo case-chat conversations for the demo citizen, verification officer, and water department officer.");
+    }
+
+    private async Task EnsureDemoConversationAsync(
+        Complaint complaint,
+        User createdBy,
+        UserRole createdByRole,
+        DateTime createdAtUtc,
+        IReadOnlyList<(User Sender, string Body, DateTime CreatedAtUtc, DateTime? ReadByCitizenAtUtc, DateTime? ReadByStaffAtUtc)> messages)
+    {
+        if (messages.Count == 0)
+        {
+            return;
+        }
+
+        var last = messages[^1];
+        var conversation = await _context.ChatConversations
+            .Find(c => c.ComplaintId == complaint.Id)
+            .FirstOrDefaultAsync();
+
+        if (conversation == null)
+        {
+            conversation = new ChatConversation
+            {
+                Id = ObjectId.GenerateNewId().ToString(),
+                ComplaintId = complaint.Id,
+                PublicComplaintId = complaint.PublicComplaintId,
+                CitizenId = complaint.CitizenId,
+                CitizenName = complaint.CitizenFullName,
+                CitizenEmail = complaint.CitizenEmail,
+                Subject = complaint.Title,
+                CreatedByUserId = createdBy.Id,
+                CreatedByRole = createdByRole,
+                CreatedAtUtc = createdAtUtc,
+                UpdatedAtUtc = last.CreatedAtUtc,
+                LastMessageAtUtc = last.CreatedAtUtc,
+                LastMessagePreview = BuildDemoChatPreview(last.Body),
+                LastMessageSenderRole = last.Sender.Role
+            };
+            await _context.ChatConversations.InsertOneAsync(conversation);
+        }
+
+        if (await _context.ChatMessages.CountDocumentsAsync(m => m.ConversationId == conversation.Id) > 0)
+        {
+            return;
+        }
+
+        var docs = messages.Select(item => new ChatMessage
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            ConversationId = conversation.Id,
+            ComplaintId = complaint.Id,
+            SenderUserId = item.Sender.Id,
+            SenderName = item.Sender.FullName,
+            SenderRole = item.Sender.Role,
+            Body = item.Body,
+            CreatedAtUtc = item.CreatedAtUtc,
+            ReadByCitizenAtUtc = item.ReadByCitizenAtUtc,
+            ReadByStaffAtUtc = item.ReadByStaffAtUtc
+        }).ToList();
+
+        await _context.ChatMessages.InsertManyAsync(docs);
+
+        var lastMessage = docs[^1];
+        await _context.ChatConversations.UpdateOneAsync(
+            c => c.Id == conversation.Id,
+            Builders<ChatConversation>.Update
+                .Set(c => c.UpdatedAtUtc, lastMessage.CreatedAtUtc)
+                .Set(c => c.LastMessageAtUtc, lastMessage.CreatedAtUtc)
+                .Set(c => c.LastMessagePreview, BuildDemoChatPreview(lastMessage.Body))
+                .Set(c => c.LastMessageSenderRole, lastMessage.SenderRole));
+    }
+
+    private async Task<string> GenerateDemoPublicIdAsync(DateTime createdAtUtc)
+    {
+        // Must match PublicLookupService.PublicIdPattern: no 0, 1, I, O, or ambiguous letters.
+        const string alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            var suffix = new char[4];
+            for (int i = 0; i < suffix.Length; i++)
+            {
+                suffix[i] = alphabet[Random.Shared.Next(alphabet.Length)];
+            }
+
+            var candidate = $"GD-{createdAtUtc:yyyyMMdd}-{new string(suffix)}";
+            var exists = await _context.Complaints
+                .Find(c => c.PublicComplaintId == candidate)
+                .AnyAsync();
+            if (!exists)
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException("Could not allocate a unique public complaint reference for demo chat seed.");
+    }
+
+    private static string BuildDemoChatPreview(string body)
+    {
+        var singleLine = body.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return singleLine.Length <= 140 ? singleLine : singleLine[..137] + "...";
     }
 
     private async Task BackfillDemoFeedbackAsync()
