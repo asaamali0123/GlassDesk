@@ -216,13 +216,25 @@ class PredictionService:
                     demand_frame = FeatureTransformer.build_daily_demand_frame(
                         filtered_df, expected_is_synthetic=is_syn
                     )
-                    for (_, _), sub in demand_frame.groupby(["assigned_department_id", "category_id"], sort=True):
-                        tail_vals = sub["complaint_count"].tail(14).astype(float).tolist()
-                        if not tail_vals:
-                            tail_vals = [0.0]
-                        while len(tail_vals) < 7:
-                            tail_vals.insert(0, 0.0)
-                        pair_buffers.append(tail_vals[-14:])
+                    # Align every (department, category) pair to the latest observed
+                    # UTC day. Without this, a pair whose last complaint was weeks
+                    # ago is treated as if that stale day were "today", inflating
+                    # forecasts for sparse departments/categories.
+                    global_last_day = max_day.floor("D") if hasattr(max_day, "floor") else max_day
+                    window_start = global_last_day - timedelta(days=13)
+                    aligned_idx = pd.date_range(
+                        start=window_start, end=global_last_day, freq="D", tz="UTC"
+                    )
+                    for (_, _), sub in demand_frame.groupby(
+                        ["assigned_department_id", "category_id"], sort=True
+                    ):
+                        pair_series = (
+                            sub.drop_duplicates(subset=["date_utc"], keep="last")
+                            .set_index("date_utc")["complaint_count"]
+                            .reindex(aligned_idx, fill_value=0)
+                            .astype(float)
+                        )
+                        pair_buffers.append(pair_series.tolist())
                 else:
                     pair_buffers = [all_day_counts.tail(14).astype(float).tolist()]
 
