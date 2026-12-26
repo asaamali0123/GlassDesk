@@ -49,9 +49,13 @@ A transparent, accountable citizen complaint-management and public service verif
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
    Copy-Item .env.example .env   # then set local API keys in .env
+   # Curated data for Analytics (synthetic benchmark + real) and Predictions (synthetic v2)
+   python scripts/generate_synthetic_analytics.py
+   python scripts/generate_synthetic_v2.py --count 5000 --seed 42 --days 365
+   python scripts/sync_real_data.py   # requires GlassDesk.Web running on port 5278
    uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
    ```
-   Configure matching keys for the web app via .NET User Secrets or environment variables (see the networking documentation), and trust the local HTTPS development certificate if the IDS calls back to `https://localhost:7045`.
+   Configure matching keys for the web app via .NET User Secrets, environment variables, or the gitignored `src/GlassDesk.Web/appsettings.Development.json` (see the networking documentation). If the IDS calls back to `http://localhost:5278`, set `CSHARP_API_BASE_URL=http://localhost:5278`, `CSHARP_VERIFY_SSL=false`, and copy the web app's `IdsExtractionSettings:ServiceApiKey` into `CSHARP_IDS_SERVICE_KEY`; `IDS_API_KEY` must match `IdsAnalyticsClientSettings:ApiKey`.
 
 ### Development Demo Data
 On first run in Development against an empty database, `DatabaseSeeder` creates the core catalog, 500 demo complaints, and these demo accounts:
